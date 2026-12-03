@@ -503,6 +503,7 @@ function membersCard(detail) {
 async function reloadSoft() {
   try {
     const detail = await api("adminGetCompany", { company_id: currentCompanyId });
+    if (detail.company?.company_id === currentCompanyId) lastDetail = detail; // las pestañas usan datos al día
     const list = document.querySelector("[data-members-list]");
     if (list) list.replaceWith(membersList(detail.members));
   } catch (_) { /* la vista completa se recarga en la próxima acción */ }
