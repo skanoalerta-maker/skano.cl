@@ -929,7 +929,7 @@ function openContractDialog(company) {
   // Partes: se proponen los datos de la ficha (editables).
   const v = C.companyToFormValues(company);
   setFormValues(form, {
-    company_address: [v.address, v.comuna, v.city, v.region].filter(Boolean).join(", "),
+    company_address: v.address, // comuna, ciudad y región salen de la ficha en su propia fila
     rep_name: v.rep_name, rep_rut: v.rep_rut, rep_position: v.rep_position, rep_email: v.rep_email,
   });
   form.querySelector("[data-custom]").hidden = true;

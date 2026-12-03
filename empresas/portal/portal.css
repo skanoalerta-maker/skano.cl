@@ -65,3 +65,9 @@ button.chip{cursor:pointer}.chip.selected{outline:2px solid var(--cyan)}
 }
 .kpi.text strong{font-size:1.25rem;line-height:1.2;margin:6px 0 4px}
 .detail-head h1 .plate{font-size:inherit;letter-spacing:.06em}
+/* Menú lateral: las secciones se desplazan y la tarjeta de sesión (con
+   «CERRAR SESIÓN») queda siempre visible, en cualquier alto de pantalla. */
+.sidebar{overflow:hidden}
+.sidebar nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:16px;padding-right:4px;align-content:start;scrollbar-width:thin}
+.sidebar .session-card{flex:0 0 auto;margin-top:12px}
+@media(max-height:860px){.sidebar{padding-top:16px;padding-bottom:14px}.sidebar .brand.compact{padding-bottom:14px}.sidebar .nav-item{min-height:38px;padding:7px 10px}.sidebar .session-card{padding:11px;gap:3px}}
