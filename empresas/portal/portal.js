@@ -10,8 +10,18 @@
 // =====================================================================
 
 import * as C from "./portal-core.mjs?v=20261123-1";
-import * as LG from "../admin/legal-ui.mjs?v=20261123-1";
+import * as LG from "../admin/legal-ui.mjs?v=20261202-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText } from "../judicial-firebase.mjs?v=20261122-2";
+
+/** Condiciones comerciales en una línea (valores calculados por el servidor). */
+function commercialLine(k) {
+  if (!k?.computed) return "";
+  const M = { PILOTO_GRATUITO: "Convenio piloto gratuito", PILOTO_PAGADO: "Convenio piloto pagado", MENSUAL: "Contrato mensual", SEMESTRAL: "Contrato semestral", ANUAL: "Contrato anual" };
+  if (k.modality === "PILOTO_GRATUITO") return `${M[k.modality]} · sin costo`;
+  const c = k.computed;
+  return [M[k.modality] || k.modality, `neto ${C.formatMoney(c.net_after_discount, k.currency)}`, c.vat ? `IVA ${C.formatMoney(c.vat, k.currency)}` : "", `total ${C.formatMoney(c.total, k.currency)}`,
+    k.payment_scheme === "CUOTAS" ? `${k.installments} cuotas` : ""].filter(Boolean).join(" · ");
+}
 
 const $ = (id) => document.getElementById(id);
 const SCREENS = ["envBlocked", "loading", "login", "verify", "tempPassword", "picker", "app"];
@@ -1087,9 +1097,9 @@ function renderContractDoc(d) {
       el("div", {}, el("dt", {}, "VERSIÓN"), el("dd", {}, k.document_version ? `v${k.document_version}` : "—")),
       el("div", {}, el("dt", {}, "REPRESENTANTE"), el("dd", {}, [r.name, r.rut ? C.formatRut(r.rut) : ""].filter(Boolean).join(" · ") || "—")),
       el("div", {}, el("dt", {}, "PLAN"), el("dd", {}, t.plan_name || "—")),
-      el("div", {}, el("dt", {}, "PRECIO"), el("dd", {}, p.amount == null ? "—" : `${C.formatMoney(p.amount, p.currency)} ${C.PERIOD_LABEL[p.period] || ""}${p.taxes ? ` · ${p.taxes}` : ""}`)),
+      el("div", {}, el("dt", {}, "CONDICIONES"), el("dd", {}, commercialLine(k.commercial_snapshot || t.commercial) || (p.amount == null ? "—" : `${C.formatMoney(p.amount, p.currency)} ${C.PERIOD_LABEL[p.period] || ""}${p.taxes ? ` · ${p.taxes}` : ""}`))),
       el("div", {}, el("dt", {}, "APROBADO"), el("dd", {}, C.formatDateTime(k.approved_at_ms)))),
-    k.legal_reviewed ? null : el("p", { class: "legal-note" }, "Modelo de contrato en revisión jurídica por SKANO."),
+    k.legal_reviewed || k.test_only ? null : el("p", { class: "legal-note" }, "Modelo de contrato en revisión jurídica por SKANO."),
     canDownload ? el("div", { class: "btn-row" },
       current ? dlBtn(current, "DESCARGAR CONTRATO", "primary") : null,
       approved ? dlBtn(approved, "DESCARGAR COPIA FIRMADA APROBADA") : null) : el("p", { class: "muted" }, "Solo el administrador de la empresa puede descargar y firmar el contrato."),

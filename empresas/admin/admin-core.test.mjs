@@ -87,18 +87,24 @@ test("enlace de invitación: se adapta al dominio del mismo entorno (antes del D
 });
 
 test("contrato firmable: términos, estados y entorno", () => {
-  const ok = C.buildTermsPayload({ rep_name: "Persona Ficticia", rep_rut: "12.345.678-5", rep_email: "Rep@Ejemplo.cl", plan_name: "Plan Prueba", price_amount: "150.000", price_currency: "CLP", price_period: "MENSUAL" }, { requireAll: true });
+  const ok = C.buildTermsPayload({ rep_name: "Persona Ficticia", rep_rut: "12.345.678-5", rep_email: "Rep@Ejemplo.cl", modality: "MENSUAL", plan_name: "Plan Prueba", net_amount: "150.000", currency: "CLP", payment_scheme: "PERIODICO", payment_day: "5" }, { requireAll: true });
   assert.deepEqual(ok.errors, []);
-  assert.equal(ok.terms.price.amount, 150000);
+  assert.equal(ok.terms.commercial.net_amount, 150000);
   assert.equal(ok.terms.representative.email, "rep@ejemplo.cl");
-  const uf = C.buildTermsPayload({ price_amount: "12,5", price_currency: "UF" });
-  assert.equal(uf.terms.price.amount, 12.5);
-  const missing = C.buildTermsPayload({}, { requireAll: true });
-  assert.ok(missing.errors.length >= 4);
-  assert.equal("amount" in C.buildTermsPayload({}).terms.price, false);
+  const uf = C.buildTermsPayload({ modality: "ANUAL", net_amount: "12,5", currency: "UF" });
+  assert.equal(uf.terms.commercial.net_amount, 12.5);
+  const missing = C.buildTermsPayload({ modality: "MENSUAL" }, { requireAll: true });
+  assert.ok(missing.errors.length >= 3);
+  assert.equal("net_amount" in C.buildTermsPayload({}).terms.commercial, false);
   assert.ok(C.buildTermsPayload({ rep_rut: "12.345.678-9" }).errors.some((e) => /RUT/.test(e)));
   const back = C.termsToFormValues(ok.terms);
   assert.equal(back.rep_name, "Persona Ficticia");
+  assert.equal(back.net_amount, "150000");
+  assert.equal(back.payment_day, "5");
+  // contrato anterior (solo precio) se edita como condiciones comerciales
+  const legacy = C.termsToFormValues({ plan_name: "Plan X", price: { amount: 100000, currency: "CLP", period: "ANUAL", taxes: "+ IVA" } });
+  assert.equal(legacy.modality, "ANUAL");
+  assert.equal(legacy.net_amount, "100000");
   assert.equal(C.environmentLabel("production"), "PRODUCCIÓN");
   assert.equal(C.environmentLabel("emulator"), "PRUEBAS · EMULADORES");
   assert.equal(C.commercialStatus("PENDIENTE_FIRMA", "PENDING").label, "Habilitación pendiente");
@@ -116,4 +122,42 @@ test("contrato DE PRUEBA: estado comercial identificado", () => {
   assert.equal(C.commercialStatus("PENDIENTE_FIRMA", "PENDING", true).tone, "test");
   // Real marcado VIGENTE pero bloqueado en el servidor (PENDING): nunca "Servicio activo".
   assert.notEqual(C.commercialStatus("VIGENTE", "PENDING", false).label, "Servicio activo");
+});
+
+test("condiciones comerciales: IVA, descuentos, cuotas y piloto gratuito", () => {
+  const k = C.buildCommercial({ modality: "ANUAL", plan_name: "Plan", net_amount: "1.200.000", discount_type: "PORCENTAJE", discount_value: "10", payment_scheme: "CUOTAS", installments: "3", first_payment_date: "2027-01-31" }, { requireAll: true });
+  assert.deepEqual(k.errors, []);
+  assert.equal(k.computed.discount, 120000);
+  assert.equal(k.computed.vat, 205200);
+  assert.equal(k.computed.total, 1285200);
+  assert.deepEqual(k.computed.schedule.map((x) => x.date), ["2027-01-31", "2027-02-28", "2027-03-31"]);
+  assert.equal(k.computed.schedule.reduce((a, x) => a + x.amount, 0), 1285200);
+  const free = C.buildCommercial({ modality: "PILOTO_GRATUITO", plan_name: "Piloto", net_amount: "999" }, { requireAll: true });
+  assert.deepEqual(free.errors, []);
+  assert.equal(free.computed.total, 0);
+  assert.equal("net_amount" in free.commercial, false);
+  assert.ok(C.buildCommercial({ modality: "MENSUAL", net_amount: "100", discount_type: "MONTO", discount_value: "200" }).errors.some((e) => /descuento/i.test(e)));
+  assert.ok(C.buildCommercial({ modality: "PILOTO_PAGADO", net_amount: "100", payment_scheme: "PERIODICO" }).errors.some((e) => /periódico/.test(e)));
+  assert.equal(C.parseAmount("14,88"), 14.88);
+  assert.equal(C.formatIsoDate("2027-01-05"), "05-01-2027");
+  assert.match(C.commercialSummary(k.commercial), /total \$1\.285\.200/);
+});
+
+test("edición de ficha: solo cambios, conserva representantes adicionales", () => {
+  const company = { legal_name: "Empresa Ficticia SpA", trade_name: "Ficticia", primary_email: "a@b.cl", rut: "76.086.428-5",
+    representatives: [{ name: "Rep Uno", rut: "12.345.678-5", role: "Gerente" }, { name: "Rep Dos" }], contacts: [] };
+  const v = C.companyToFormValues(company);
+  assert.equal(v.rep_position, "Gerente");
+  assert.deepEqual(C.buildCompanyUpdate(v, company).fields, {});
+  const u = C.buildCompanyUpdate({ ...v, address: "Calle Ficticia 123", comuna: "Providencia", rep_position: "Gerente general" }, company);
+  assert.deepEqual(u.errors, []);
+  assert.equal(u.fields.address, "Calle Ficticia 123");
+  assert.equal(u.fields.representatives.length, 2);
+  assert.equal(u.fields.representatives[0].role, "Gerente general");
+  assert.equal("rut" in u.fields, false);
+  assert.ok(C.buildCompanyUpdate({ ...v, rep_rut: "12.345.678-9" }, company).errors.length);
+  assert.deepEqual(C.companyMissingForOfficial(company), ["domicilio", "comuna", "ciudad", "región"]);
+  const created = C.buildCompanyPayload({ legal_name: "Cobranzas SpA", trade_name: "Cobranzas", rut: "76.086.428-5", primary_email: "a@b.cl", rep_name: "Rep", rep_position: "Gerente", comuna: "Ñuñoa" });
+  assert.equal(created.payload.representatives[0].role, "Gerente");
+  assert.equal(created.payload.comuna, "Ñuñoa");
 });

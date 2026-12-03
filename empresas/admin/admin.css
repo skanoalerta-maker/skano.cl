@@ -200,3 +200,37 @@ fieldset.terms{grid-template-columns:1fr 1fr;align-items:start}
 #view-legal .card{margin-bottom:16px}
 #view-legal .timeline li .pill{display:inline-block;margin:4px 0 2px}
 #view-legal .bill-note{color:#fbbf24 !important}
+/* ---- Ficha por pestañas, Configuración de SKANO y plantillas (2026-12) ---- */
+.tabs{display:flex;gap:6px;margin:18px 0 16px;padding-bottom:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
+.tab{flex:0 0 auto;padding:10px 14px;border:1px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;background:transparent;color:var(--muted);font-size:.74rem;font-weight:700;white-space:nowrap}
+.tab:hover{color:var(--white)}
+.tab.active{color:var(--white);background:rgba(24,137,255,.14);border-color:var(--line);box-shadow:inset 0 2px 0 var(--cyan)}
+.tab-panel{display:grid;gap:16px}
+.stack{display:grid;gap:16px;align-content:start}
+.quota-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.counts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:12px 0}
+.count{padding:10px;border:1px solid var(--line);border-radius:10px;display:grid;gap:2px}
+.count b{font-size:1.3rem}.count span{font-size:.6rem;color:var(--muted);letter-spacing:.04em}
+.count.on b{color:var(--success)}.count.pending b{color:var(--warning)}.count.bad b{color:#ff8291}.count.off b{color:#a6b4c5}
+.legal-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-top:8px}
+.legal-grid h3{margin:10px 0 0;font-size:.66rem;letter-spacing:.14em;color:var(--cyan)}
+.legal-item>span:first-child{flex:1 1 260px;min-width:0}
+.warn-text{color:var(--warning)!important}
+.danger-text{color:#ff8291!important}
+.check-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:.74rem}
+.check-list li{padding-left:22px;position:relative;line-height:1.5}
+.check-list li:before{position:absolute;left:0;font-weight:800}
+.check-list li.ok:before{content:"✓";color:var(--success)}.check-list li.no:before{content:"!";color:var(--warning)}.check-list li.info:before{content:"i";color:var(--cyan)}
+.logo-box{display:grid;place-items:center;padding:14px;border-radius:12px;background:#fff;margin:10px 0}
+.logo-preview{max-width:180px;max-height:140px;object-fit:contain}
+.tpl-section{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:rgba(2,11,24,.35)}
+.tpl-section-head{display:flex;gap:8px;align-items:center}
+.tpl-section-head input{flex:1}
+.tpl-body{min-height:120px;font-family:inherit;line-height:1.5}
+.calc{padding:12px 14px;border:1px dashed var(--line);border-radius:10px;background:rgba(24,137,255,.06)}
+.calc .eyebrow{margin-bottom:4px}
+.calc dl.facts{margin:0}
+label[hidden],[data-paid][hidden]{display:none!important}
+@media(max-width:1100px){.legal-grid{grid-template-columns:1fr}.counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}.quota-grid{grid-template-columns:1fr}.tabs{margin-left:-4px;margin-right:-4px}.tab{padding:9px 10px;font-size:.7rem}}
+.check-line input{width:auto;flex:0 0 auto;margin-top:3px}

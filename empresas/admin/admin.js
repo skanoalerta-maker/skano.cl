@@ -5,8 +5,9 @@
 // Nunca se usa innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./admin-core.mjs?v=20261123-1";
-import * as LG from "./legal-ui.mjs?v=20261123-1";
+import * as C from "./admin-core.mjs?v=20261202-1";
+import * as LG from "./legal-ui.mjs?v=20261202-1";
+import { createSkanoConfig } from "./admin-skano.mjs?v=20261202-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText } from "../judicial-firebase.mjs?v=20261122-2";
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +57,8 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+/** replaceChildren sin nodos nulos (el DOM convertiría null en el texto "null"). */
+const put = (node, ...kids) => node.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 const pill = (value, label) => el("span", { class: `pill ${C.pillClass(value)}` }, label);
 const td = (label, ...content) => el("td", { "data-label": label }, ...content);
 
@@ -145,7 +148,7 @@ function openAction({ eyebrow = "CONFIRMAR", title, text = "", fields = [], subm
   btn.textContent = submit;
   btn.className = danger ? "danger" : "primary";
   const box = form.querySelector("[data-fields]");
-  box.replaceChildren(...fields.map((f) => {
+  put(box, ...fields.map((f) => {
     let input;
     if (f.type === "checkbox") {
       return el("label", { class: "check-line span-2" }, el("input", { type: "checkbox", name: f.name }), f.label);
@@ -179,7 +182,9 @@ $("actionForm").addEventListener("submit", (ev) => {
 
 // ------------------------------------------------------------ navegación
 
-const TITLES = { overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO" };
+const SK = createSkanoConfig({ el, api, toast, C, LG, openAction, $ });
+
+const TITLES = { overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO", skano: "CONFIGURACIÓN DE SKANO" };
 
 function navigate(view) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
@@ -190,6 +195,7 @@ function navigate(view) {
   if (view === "companies") loadCompanies(true);
   if (view === "audit") loadAudit();
   if (view === "legal") loadLegalCenter();
+  if (view === "skano") SK.load();
 }
 
 document.querySelectorAll(".nav-item").forEach((n) => n.addEventListener("click", () => navigate(n.dataset.view)));
@@ -202,7 +208,7 @@ async function loadOverview() {
   try {
     const m = await api("adminPlatformMetrics");
     const kpi = (value, label, tone = "") => el("div", { class: `kpi ${tone}` }, el("strong", {}, C.formatNumber(value)), el("span", {}, label));
-    $("kpis").replaceChildren(
+    put($("kpis"), 
       kpi(m.companies.total, "EMPRESAS REGISTRADAS"),
       kpi(m.companies.active, "EMPRESAS ACTIVAS", "ok"),
       kpi(m.companies.suspended, "SUSPENDIDAS", "warn"),
@@ -214,11 +220,11 @@ async function loadOverview() {
       kpi(m.legal?.pending_review || 0, "DOCUMENTOS LEGALES POR REVISAR", m.legal?.pending_review ? "warn" : ""),
       kpi(m.members_active, "USUARIOS ACTIVOS"),
     );
-    $("quotaSummary").replaceChildren(
+    put($("quotaSummary"), 
       quotaBlock("Embargos", m.quotas.judicial),
       quotaBlock("Encargos (registros empresariales)", m.quotas.theft),
     );
-    $("contractSummary").replaceChildren(el("dl", { class: "facts" },
+    put($("contractSummary"), el("dl", { class: "facts" },
       el("div", {}, el("dt", {}, "VIGENTES"), el("dd", {}, C.formatNumber(m.contracts.active))),
       el("div", {}, el("dt", {}, "POR VENCER (30 DÍAS)"), el("dd", {}, C.formatNumber(m.contracts.expiring_30_days))),
       el("div", {}, el("dt", {}, "FIRMADOS POR REVISAR"), el("dd", {}, C.formatNumber(m.contracts.pending_review || 0))),
@@ -244,7 +250,7 @@ async function loadCompanies(reset) {
   const my = ++companiesSeq;
   if (reset) { listState.items = []; listState.cursor = null; }
   const body = $("companiesBody");
-  if (reset) body.replaceChildren(el("tr", {}, el("td", { colspan: 8, class: "empty" }, "Cargando…")));
+  if (reset) put(body, el("tr", {}, el("td", { colspan: 8, class: "empty" }, "Cargando…")));
   try {
     const res = await api("adminListCompanies", { status: $("statusFilter").value || undefined, cursor: listState.cursor || undefined, limit: 25 });
     if (my !== companiesSeq) return;
@@ -253,7 +259,7 @@ async function loadCompanies(reset) {
     renderCompanies();
   } catch (err) {
     if (my !== companiesSeq) return;
-    body.replaceChildren(el("tr", {}, el("td", { colspan: 8, class: "empty" }, C.errorMessage(err))));
+    put(body, el("tr", {}, el("td", { colspan: 8, class: "empty" }, C.errorMessage(err))));
   }
 }
 
@@ -274,7 +280,7 @@ function renderCompanies() {
     td("Encargos", moduleCell(c.contract, "theft")),
     td("", el("button", { class: "secondary small", type: "button", onclick: () => openCompany(c.company_id) }, "VER")),
   ));
-  $("companiesBody").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: 8, class: "empty" }, "No hay empresas registradas."))]));
+  put($("companiesBody"), ...(rows.length ? rows : [el("tr", {}, el("td", { colspan: 8, class: "empty" }, "No hay empresas registradas."))]));
   $("companiesCount").textContent = `${listState.items.length} empresa(s)`;
   $("moreCompaniesBtn").hidden = !listState.cursor;
 }
@@ -297,27 +303,32 @@ $("companyForm").addEventListener("submit", (ev) => {
     const res = await api("adminCreateCompany", payload);
     $("companyDialog").close();
     toast("Empresa creada.");
-    await openCompany(res.company_id);
+    await openCompany(res.company_id, { tab: "usuarios", hint: "Empresa creada. Siguiente paso: invita al administrador de la empresa o crea su acceso con clave temporal. Después crea el contrato en «Contratos y cupos»." });
   });
 });
 
 // ------------------------------------------------------------ detalle
 
 let currentCompanyId = null;
+let currentTab = "resumen";
+let currentHint = "";
 
-async function openCompany(companyId) {
+async function openCompany(companyId, { tab, hint } = {}) {
+  if (companyId !== currentCompanyId) currentTab = "resumen";
   currentCompanyId = companyId;
+  if (tab) currentTab = tab;
+  currentHint = hint || "";
   navigate("company");
   const box = $("companyDetail");
-  box.replaceChildren(el("p", { class: "muted" }, "Cargando…"));
+  put(box, el("p", { class: "muted" }, "Cargando…"));
   try {
     renderCompany(await api("adminGetCompany", { company_id: companyId }));
   } catch (err) {
-    box.replaceChildren(el("p", { class: "message" }, C.errorMessage(err)));
+    put(box, el("p", { class: "message" }, C.errorMessage(err)));
   }
 }
 
-const reload = () => openCompany(currentCompanyId);
+const reload = () => openCompany(currentCompanyId, { tab: currentTab });
 
 function companyStatusActions(c) {
   const set = (status, label, danger = false) => el("button", {
@@ -408,7 +419,7 @@ function contractCard(detail) {
   }
   if (k?.document_status) card.append(contractDocBox(k));
   if (canCreate && c.status !== "DISABLED") {
-    card.append(el("div", { class: "btn-row" }, el("button", { class: "primary small", type: "button", onclick: () => openContractDialog(c.company_id) }, "NUEVO CONTRATO")));
+    card.append(el("div", { class: "btn-row" }, el("button", { class: "primary small", type: "button", onclick: () => openContractDialog(c) }, "NUEVO CONTRATO")));
   }
   return card;
 }
@@ -442,26 +453,26 @@ function membersCard(detail) {
   const result = el("div");
   const invite = el("button", { class: "primary small", type: "button", onclick: async () => {
     invite.disabled = true;
-    result.replaceChildren();
+    put(result);
     try {
       const r = await api("adminInviteCompanyAdmin", { company_id: c.company_id, email: input.value });
       input.value = "";
       const inviteUrl = r.invite_url ? C.localizeInviteUrl(r.invite_url, location.origin, FBX.env.hosts) : "";
-      result.replaceChildren(el("div", { class: "invite-box" },
+      put(result, el("div", { class: "invite-box" },
         `Invitación creada para ${r.email} (vence ${C.formatDate(r.expires_at_ms)}).`,
         r.delivery === "email" ? el("div", {}, `Enviamos el enlace por correo a ${r.email}.`) : null,
         inviteUrl ? el("div", {}, "Comparte este enlace solo con la persona invitada: ", el("code", {}, C.inviteLinkForDisplay(inviteUrl)), " ",
           el("button", { class: "link", type: "button", onclick: async () => { await navigator.clipboard.writeText(inviteUrl); toast("Enlace copiado."); } }, "Copiar enlace completo")) : null));
       await reloadSoft();
     } catch (err) {
-      result.replaceChildren(el("p", { class: "message" }, C.errorMessage(err)));
+      put(result, el("p", { class: "message" }, C.errorMessage(err)));
     } finally {
       invite.disabled = false;
     }
   } }, "INVITAR ADMINISTRADOR");
   const tempAccess = el("button", { class: "secondary small", type: "button", onclick: () => {
     const email = input.value.trim();
-    if (!email) { result.replaceChildren(el("p", { class: "message" }, "Escribe el correo del cliente.")); return; }
+    if (!email) { put(result, el("p", { class: "message" }, "Escribe el correo del cliente.")); return; }
     openAction({
       eyebrow: "ACCESO CON CLAVE TEMPORAL", title: `Crear acceso para ${email}`, submit: "CREAR CLAVE TEMPORAL", reason: "none",
       text: "Se crea la cuenta como administrador de la empresa con una clave provisoria de 16 caracteres, válida por 7 días. La verás una sola vez: entrégala al cliente por un canal privado (en persona o por teléfono), nunca junto al correo. Si la cuenta aún no usó su clave temporal, esto genera una nueva.",
@@ -469,7 +480,7 @@ function membersCard(detail) {
         const r = await api("adminCreateCompanyAccess", { company_id: c.company_id, email });
         input.value = "";
         const pw = el("code", { class: "temp-pw" }, r.temporary_password);
-        result.replaceChildren(el("div", { class: "invite-box temp-box" },
+        put(result, el("div", { class: "invite-box temp-box" },
           el("b", {}, r.regenerated ? "Nueva clave temporal generada" : "Acceso creado"),
           el("div", {}, `Correo: ${r.email} · Rol: ${C.ROLE_LABEL[r.role] || r.role} · Vence: ${C.formatDateTime(r.expires_at_ms)}`),
           el("div", {}, "Clave temporal: ", pw, " ",
@@ -497,33 +508,127 @@ async function reloadSoft() {
   } catch (_) { /* la vista completa se recarga en la próxima acción */ }
 }
 
-function renderCompany(detail) {
+const COMPANY_TABS = [
+  ["resumen", "Resumen empresarial"], ["usuarios", "Usuarios y credenciales"], ["contratos", "Contratos y cupos"],
+  ["documentacion", "Documentación"], ["legal", "Centro Legal"], ["historial", "Historial de actividad"],
+];
+
+function personLine(p) {
+  return [p.name, p.rut ? `RUT ${C.formatRut(p.rut)}` : "", p.role, p.email, p.phone].filter(Boolean).join(" · ");
+}
+
+function companySummaryCard(detail) {
   const c = detail.company;
-  const people = (list) => (list?.length ? list.map((p) => [p.name, p.email, p.phone].filter(Boolean).join(" · ")).join("\n") : "—");
-  const members = membersCard(detail);
-  $("companyDetail").replaceChildren(
+  const people = (list) => (list?.length ? list.map(personLine).join("\n") : "—");
+  const missing = C.companyMissingForOfficial(c);
+  const place = [c.address, c.comuna, c.city, c.region].filter(Boolean).join(", ");
+  return el("article", { class: "card" },
+    el("div", { class: "card-head" }, el("h2", {}, "Datos de la empresa"),
+      el("button", { class: "secondary small", type: "button", onclick: () => editCompany(c) }, "EDITAR DATOS DE LA EMPRESA")),
+    missing.length
+      ? el("p", { class: "legal-note" }, `Para documentos oficiales falta en la ficha: ${missing.join(", ")}.`)
+      : el("p", { class: "muted small" }, "Ficha completa para documentos oficiales."),
+    el("dl", { class: "facts" },
+      el("div", {}, el("dt", {}, "RAZÓN SOCIAL"), el("dd", {}, c.legal_name)),
+      el("div", {}, el("dt", {}, "NOMBRE COMERCIAL"), el("dd", {}, c.trade_name)),
+      el("div", {}, el("dt", {}, "RUT"), el("dd", {}, C.formatRut(c.rut))),
+      el("div", {}, el("dt", {}, "GIRO"), el("dd", {}, c.business_activity || "—")),
+      el("div", {}, el("dt", {}, "DOMICILIO"), el("dd", {}, place || "—")),
+      el("div", {}, el("dt", {}, "CORREO PRINCIPAL"), el("dd", {}, c.primary_email)),
+      el("div", {}, el("dt", {}, "REPRESENTANTES"), el("dd", {}, people(c.representatives))),
+      el("div", {}, el("dt", {}, "CONTACTOS"), el("dd", {}, people(c.contacts))),
+      el("div", {}, el("dt", {}, "OBSERVACIONES"), el("dd", {}, c.notes || "—")),
+      el("div", {}, el("dt", {}, "REGISTRADA"), el("dd", {}, C.formatDate(c.created_at_ms))),
+      el("div", {}, el("dt", {}, "ID"), el("dd", {}, el("code", {}, c.company_id)))));
+}
+
+function overviewCard(detail) {
+  const k = detail.contract;
+  const st = k ? C.commercialStatus(k.document_status, k.state, k.test_only) : { tone: "bad", label: "Sin contrato" };
+  return el("article", { class: "card" },
+    el("div", { class: "card-head" }, el("h2", {}, "Situación"), el("span", { class: `pill ${st.tone}` }, st.label)),
+    el("dl", { class: "facts" },
+      el("div", {}, el("dt", {}, "CONTRATO"), el("dd", {}, k ? `${C.CONTRACT_STATE_LABEL[k.state] || k.state}${k.test_only ? " · DE PRUEBA" : ""}` : "Sin contrato")),
+      el("div", {}, el("dt", {}, "VIGENCIA"), el("dd", {}, k ? `${C.formatDate(k.starts_at_ms)} → ${C.formatDate(k.ends_at_ms)}` : "—")),
+      el("div", {}, el("dt", {}, "USUARIOS"), el("dd", {}, String(detail.members.length))),
+      el("div", {}, el("dt", {}, "ALERTAS POR DETECCIÓN"), el("dd", {}, "Deshabilitadas · base legal pendiente"))),
+    k ? el("div", { class: "quota-grid" }, ...["judicial", "theft"].map((m) => quotaBlock(C.MODULE_LABEL[m], k.modules[m]))) : null,
+    el("div", { class: "btn-row" },
+      el("button", { class: "link", type: "button", onclick: () => switchTab("contratos") }, "Ver contrato →"),
+      el("button", { class: "link", type: "button", onclick: () => switchTab("legal") }, "Ver Centro Legal →")));
+}
+
+function eventsCard(detail) {
+  return el("article", { class: "card" }, el("h2", {}, "Eventos del contrato"), el("ul", { class: "timeline" }, ...(detail.contract_events.length
+    ? detail.contract_events.map((e) => el("li", {}, el("b", {}, C.contractEventLabel(e.type)), el("span", {}, `${C.formatDateTime(e.at_ms)}${e.reason ? ` · ${e.reason}` : ""}`)))
+    : [el("li", {}, el("span", {}, "Sin eventos."))])));
+}
+
+function activityCard(detail) {
+  return el("article", { class: "card" }, el("h2", {}, "Actividad reciente"), el("ul", { class: "timeline" }, ...(detail.audit.length
+    ? detail.audit.map((a) => el("li", {}, el("b", {}, C.auditLabel(a.action)), el("span", {}, `${C.formatDateTime(a.at_ms)} · ${C.ROLE_LABEL[a.actor_role] || a.actor_role}${a.reason ? ` · ${a.reason}` : ""}`)))
+    : [el("li", {}, el("span", {}, "Sin actividad."))])),
+  el("button", { class: "link", type: "button", onclick: () => { $("auditCompany").value = detail.company.company_id; navigate("audit"); } }, "Ver historial completo de la empresa →"));
+}
+
+function tabContent(tab, detail) {
+  const c = detail.company;
+  if (tab === "usuarios") return [el("div", { class: "stack" }, membersCard(detail))];
+  if (tab === "contratos") return [el("div", { class: "detail-grid" }, el("div", { class: "stack" }, contractCard(detail)), el("div", { class: "stack" }, eventsCard(detail)))];
+  if (tab === "documentacion") return [el("div", { class: "stack" }, portfolioCard(c))];
+  if (tab === "legal") return [legalCard(c)];
+  if (tab === "historial") return [el("div", { class: "detail-grid" }, el("div", { class: "stack" }, activityCard(detail)), el("div", { class: "stack" }, eventsCard(detail)))];
+  return [el("div", { class: "detail-grid" }, el("div", { class: "stack" }, companySummaryCard(detail)), el("div", { class: "stack" }, overviewCard(detail)))];
+}
+
+let lastDetail = null;
+
+function switchTab(tab) {
+  currentTab = tab;
+  currentHint = "";
+  if (lastDetail) renderCompany(lastDetail);
+}
+
+function renderCompany(detail) {
+  lastDetail = detail;
+  const c = detail.company;
+  if (!COMPANY_TABS.some(([id]) => id === currentTab)) currentTab = "resumen";
+  const tabs = el("div", { class: "tabs", role: "tablist", "aria-label": "Secciones de la empresa" }, ...COMPANY_TABS.map(([id, label]) => el("button", {
+    class: `tab${id === currentTab ? " active" : ""}`, type: "button", role: "tab", "aria-selected": id === currentTab ? "true" : "false", dataset: { tab: id },
+    onclick: () => switchTab(id),
+  }, label)));
+  put($("companyDetail"), 
     el("div", { class: "detail-head" },
       el("div", {}, el("p", { class: "eyebrow" }, "EMPRESA"), el("h1", {}, c.trade_name, el("small", {}, `${c.legal_name} · RUT ${C.formatRut(c.rut)}`))),
       el("div", { class: "actions" }, pill(c.status, C.COMPANY_STATUS_LABEL[c.status]), ...companyStatusActions(c))),
-    el("div", { class: "detail-grid" },
-      el("div", { class: "stack" }, contractCard(detail), legalCard(c), members),
-      el("div", { class: "stack" },
-        el("article", { class: "card" }, el("h2", {}, "Datos de la empresa"), el("dl", { class: "facts" },
-          el("div", {}, el("dt", {}, "CORREO PRINCIPAL"), el("dd", {}, c.primary_email)),
-          el("div", {}, el("dt", {}, "REPRESENTANTES"), el("dd", {}, people(c.representatives))),
-          el("div", {}, el("dt", {}, "CONTACTOS"), el("dd", {}, people(c.contacts))),
-          el("div", {}, el("dt", {}, "REGISTRADA"), el("dd", {}, C.formatDate(c.created_at_ms))),
-          el("div", {}, el("dt", {}, "ID"), el("dd", {}, el("code", {}, c.company_id))),
-        )),
-        portfolioCard(c),
-        el("article", { class: "card" }, el("h2", {}, "Eventos del contrato"), el("ul", { class: "timeline" }, ...(detail.contract_events.length
-          ? detail.contract_events.map((e) => el("li", {}, el("b", {}, C.contractEventLabel(e.type)), el("span", {}, `${C.formatDateTime(e.at_ms)}${e.reason ? ` · ${e.reason}` : ""}`)))
-          : [el("li", {}, el("span", {}, "Sin eventos."))]))),
-        el("article", { class: "card" }, el("h2", {}, "Actividad reciente"), el("ul", { class: "timeline" }, ...(detail.audit.length
-          ? detail.audit.map((a) => el("li", {}, el("b", {}, C.auditLabel(a.action)), el("span", {}, `${C.formatDateTime(a.at_ms)} · ${a.actor_role}${a.reason ? ` · ${a.reason}` : ""}`)))
-          : [el("li", {}, el("span", {}, "Sin actividad."))]))),
-      )),
+    tabs,
+    currentHint ? el("p", { class: "invite-box" }, currentHint) : null,
+    el("div", { class: "tab-panel", role: "tabpanel" }, ...tabContent(currentTab, detail)),
   );
+}
+
+function editCompany(c) {
+  const v = C.companyToFormValues(c);
+  const f = (name, label, extra = {}) => ({ name, label, value: v[name], ...extra });
+  openAction({
+    eyebrow: "FICHA DE EMPRESA", title: `Editar datos · ${c.trade_name}`, submit: "GUARDAR CAMBIOS", reasonLabel: "Motivo del cambio*",
+    text: `RUT ${C.formatRut(c.rut)} (no editable). Estos datos se usan automáticamente en contratos y documentos. Los documentos ya emitidos no cambian: emite una nueva versión si corresponde.`,
+    fields: [
+      ...C.COMPANY_EDIT_FIELDS.map(([k, label]) => f(k, label, k === "primary_email" ? { type: "email" } : {})),
+      f("rep_name", "Representante legal"), f("rep_rut", "RUT representante"), f("rep_position", "Cargo del representante"),
+      f("rep_email", "Correo representante", { type: "email" }), f("rep_phone", "Teléfono representante"),
+      f("contact_name", "Contacto autorizado"), f("contact_email", "Correo contacto", { type: "email" }), f("contact_phone", "Teléfono contacto"),
+      f("notes", "Observaciones"),
+    ],
+    onSubmit: async (vals) => {
+      const { errors, fields } = C.buildCompanyUpdate(vals, c);
+      if (errors.length) throw new Error(errors.join("\n"));
+      if (!Object.keys(fields).length) throw new Error("No hay cambios que guardar.");
+      await api("adminUpdateCompany", { company_id: c.company_id, fields, reason: vals.reason });
+      toast("Datos de la empresa actualizados.");
+      await reload();
+    },
+  });
 }
 
 // ------------------------------------------------------------ centro legal (vista general)
@@ -531,12 +636,12 @@ function renderCompany(detail) {
 async function loadLegalCenter() {
   const v = $("view-legal");
   const head = el("div", { class: "section-heading" }, el("div", {}, el("p", { class: "eyebrow" }, "CUMPLIMIENTO"), el("h1", {}, "Centro Legal")));
-  v.replaceChildren(head, el("p", { class: "muted" }, "Cargando…"));
+  put(v, head, el("p", { class: "muted" }, "Cargando…"));
   let r;
-  try { r = await api("adminLegalAction", { action: "CATALOG" }); } catch (err) { v.replaceChildren(head, el("p", { class: "message" }, C.errorMessage(err))); return; }
+  try { r = await api("adminLegalAction", { action: "CATALOG" }); } catch (err) { put(v, head, el("p", { class: "message" }, C.errorMessage(err))); return; }
   const fmt = (ms) => (ms ? C.formatDateTime(ms) : "—");
   const verified = new Date(`${r.verified_at}T12:00:00`).toLocaleDateString("es-CL");
-  v.replaceChildren(
+  put(v, 
     head,
     el("article", { class: "card" },
       el("div", { class: "card-head" }, el("h2", {}, "Estado para contratos reales"),
@@ -544,7 +649,8 @@ async function loadLegalCenter() {
       r.real_contracts_blocked
         ? el("p", { class: "muted" }, `Los contratos reales no pueden aprobarse hasta completar: ${r.contract_template.missing.join(", ")}. Los contratos DE PRUEBA sí funcionan.`)
         : el("p", { class: "muted" }, "La plantilla está revisada y los datos de SKANO están completos."),
-      el("p", { class: "legal-note" }, "Todos los textos son borradores pendientes de revisión por abogado chileno. Además se exige un procedimiento válido de comprobación de firmas antes de aprobar contratos reales."),
+      el("p", { class: "legal-note" }, "Los documentos oficiales exigen: datos de SKANO completos (incluido el procedimiento de comprobación de firmas), plantilla con aprobación legal registrada por un abogado y ficha completa de la empresa. Una aprobación registrada aquí es una declaración interna: no es certificación legal ni firma electrónica."),
+      el("div", { class: "btn-row" }, el("button", { class: "secondary small", type: "button", onclick: () => navigate("skano") }, "CONFIGURACIÓN DE SKANO Y PLANTILLAS")),
       el("p", { class: "muted small" }, `Plantilla de contrato ${r.contract_template.version} · Catálogo ${r.catalog_version}`)),
     el("article", { class: "card" },
       el("div", { class: "card-head" }, el("h2", {}, "Bases legales"), el("span", { class: "muted small" }, `Revisadas en fuente oficial el ${verified}`)),
@@ -565,7 +671,7 @@ async function loadLegalCenter() {
         : el("p", { class: "muted" }, "No hay documentos pendientes de revisión.")),
     el("article", { class: "card" },
       el("div", { class: "card-head" }, el("h2", {}, "Los 13 documentos del Centro Legal")),
-      el("p", { class: "muted small" }, "«VER MODELO» abre el PDF sin empresa, con logo, sello de agua y la marca «MODELO — SIN VALIDEZ CONTRACTUAL». Para emitir un documento a una empresa, entra a su ficha."),
+      el("p", { class: "muted small" }, "«VER MODELO» abre el PDF sin empresa, con la marca «MODELO DE REFERENCIA — SIN VALIDEZ CONTRACTUAL». Para emitir un documento a una empresa, entra a su ficha (pestaña Centro Legal). Los documentos «Lo aporta la empresa» se cargan desde el portal de la empresa y SKANO los revisa."),
       el("ul", { class: "file-list" }, ...r.types.map((t) => el("li", {},
         el("span", {}, el("b", {}, `${t.title}${t.required ? " *" : ""}`),
           el("small", {}, `${LG.LEGAL_MODE_LABEL[t.mode] || t.mode} · ${t.required ? "Obligatorio" : "Opcional"} · ${t.validity_months ? `vigencia ${t.validity_months} meses` : "sin vencimiento"}`),
@@ -582,48 +688,117 @@ function legalCard(c) {
   const card = el("article", { class: "card" }, el("h2", {}, "Centro Legal y cumplimiento"), el("p", { class: "muted" }, "Cargando…"));
   api("adminLegalAction", { action: "LIST", company_id: c.company_id }).then((r) => {
     const fmt = (ms) => (ms ? C.formatDateTime(ms) : "—");
-    card.replaceChildren(
-      el("div", { class: "card-head" }, el("h2", {}, "Centro Legal y cumplimiento"),
-        el("span", { class: `pill ${r.ready ? "on" : "pending"}` }, r.ready ? "Habilitada legalmente" : "Habilitación legal pendiente")),
-      r.ready ? null : el("p", { class: "muted small" }, `Falta: ${r.missing.join(", ")}.`),
-      el("p", { class: "legal-note" }, "Plantillas en borrador, pendientes de revisión por abogado chileno. Un contrato real no se aprueba sin la documentación exigida."),
-      el("ul", { class: "file-list" }, ...r.items.map((d) => {
-        const actions = [];
-        if (d.mode === "CONTRATO") {
-          actions.push(el("span", { class: "muted small" }, "Ver tarjeta del contrato"));
-        } else {
-          if (d.mode !== "CARGA" && d.status !== "PENDIENTE_REVISION") {
-            actions.push(el("button", { class: "secondary small", type: "button", onclick: () => issueLegal(c, d) }, d.version ? "EMITIR NUEVA VERSIÓN" : "EMITIR"));
-          }
-          if (d.status === "PENDIENTE_REVISION") actions.push(el("button", { class: "primary small", type: "button", onclick: () => reviewLegal(c, d) }, "REVISAR"));
-          if (d.version || d.status !== "NO_EMITIDO") actions.push(el("button", { class: "link", type: "button", onclick: () => legalHistory(c, d) }, "Ver / historial"));
+    const sm = r.summary || {};
+    const count = (n, label, tone) => el("div", { class: `count ${tone}` }, el("b", {}, String(n ?? 0)), el("span", {}, label));
+    const views = (d) => {
+      if (!d.version || d.mode === "CARGA") return null;
+      const v = d.company_views;
+      if (!v || v.version !== d.version) return el("small", { class: "warn-text" }, `La empresa aún no descarga la v${d.version}.`);
+      return el("small", {}, `Descargado por la empresa ${v.count} ${v.count === 1 ? "vez" : "veces"} · última ${fmt(v.last_at_ms)}`);
+    };
+    const item = (d) => {
+      const actions = [];
+      const generated = d.mode !== "CARGA" && d.mode !== "CONTRATO";
+      if (d.mode === "CONTRATO") {
+        actions.push(el("button", { class: "link", type: "button", onclick: () => switchTab("contratos") }, "Ver contrato →"));
+      } else {
+        if (generated) actions.push(el("button", { class: "secondary small", type: "button", onclick: () => previewLegal(c, d) }, "VISTA PREVIA"));
+        if (generated && d.status !== "PENDIENTE_REVISION") {
+          actions.push(el("button", { class: "primary small", type: "button", onclick: () => issueLegal(c, d) }, d.version ? "NUEVA VERSIÓN" : "EMITIR"));
         }
-        return el("li", {},
-          el("span", {}, el("b", {}, `${d.title}${d.required ? " *" : ""}`),
-            el("small", {}, `${LG.LEGAL_MODE_LABEL[d.mode]} · v${d.version || 0} · enviado ${fmt(d.submitted_at_ms)} · vence ${fmt(d.expires_at_ms)}`),
-            d.acceptance ? el("small", {}, `Aceptado por ${d.acceptance.email || d.acceptance.uid} · ${fmt(d.acceptance.at_ms)} · SHA-256 ${C.shortHash(d.acceptance.sha256)}`) : null,
-            d.review?.reason ? el("small", {}, `Motivo: ${d.review.reason}`) : null),
-          el("span", { class: "btn-row" }, el("span", { class: `pill ${LG.legalPillClass(d.status)}` }, LG.LEGAL_STATUS_LABEL[d.status] || d.status), ...actions));
-      })),
+        if (d.status === "PENDIENTE_REVISION") actions.push(el("button", { class: "primary small", type: "button", onclick: () => reviewLegal(c, d) }, "REVISAR"));
+        if (d.version || d.status !== "NO_EMITIDO") actions.push(el("button", { class: "link", type: "button", onclick: () => legalHistory(c, d) }, "Ver / historial"));
+      }
+      return el("li", { class: "legal-item" },
+        el("span", {}, el("b", {}, `${d.title}${d.required ? " *" : ""}`),
+          el("small", {}, [LG.LEGAL_MODE_LABEL[d.mode], d.version ? `v${d.version}` : "", d.code || "", d.issued_at_ms ? `emitido ${fmt(d.issued_at_ms)}` : "", d.submitted_at_ms ? `enviado ${fmt(d.submitted_at_ms)}` : "", d.expires_at_ms ? `vence ${fmt(d.expires_at_ms)}` : ""].filter(Boolean).join(" · ")),
+          views(d),
+          d.acceptance ? el("small", {}, `Aceptado por ${d.acceptance.email || d.acceptance.uid} · ${fmt(d.acceptance.at_ms)} · SHA-256 ${C.shortHash(d.acceptance.sha256)}`) : null,
+          d.review?.reason ? el("small", {}, `Motivo: ${d.review.reason}`) : null),
+        el("span", { class: "btn-row" },
+          d.render_mode ? el("span", { class: `pill ${d.render_mode === "OFICIAL" ? "on" : "test"}` }, C.RENDER_MODE_LABEL[d.render_mode] || d.render_mode) : null,
+          el("span", { class: `pill ${LG.legalPillClass(d.status)}` }, LG.LEGAL_STATUS_LABEL[d.status] || d.status), ...actions));
+    };
+    const gen = r.items.filter((d) => d.mode !== "CARGA");
+    const load = r.items.filter((d) => d.mode === "CARGA");
+    put(card, 
+      el("div", { class: "card-head" }, el("h2", {}, "Centro Legal y cumplimiento"),
+        el("span", { class: "btn-row" },
+          r.test_only ? el("span", { class: "pill test" }, "EMPRESA DE PRUEBA") : null,
+          el("span", { class: `pill ${r.ready ? "on" : "pending"}` }, r.ready ? "Habilitada legalmente" : "Habilitación legal pendiente"))),
+      el("div", { class: "counts" },
+        count(sm.aprobados, "Aprobados", "on"), count(sm.pendientes_empresa, "Pendientes de la empresa", "pending"),
+        count(sm.pendientes_revision, "Por revisar", "pending"), count(sm.observados, "Observados", "bad"),
+        count(sm.vencidos, "Vencidos", "bad"), count(sm.no_emitidos, "No emitidos", "off")),
+      r.ready ? null : el("p", { class: "muted small" }, `Falta: ${r.missing.join(", ")}.`),
+      r.test_only
+        ? el("p", { class: "test-note" }, "Empresa con contrato DE PRUEBA: todos sus documentos llevan la marca «DOCUMENTO DE PRUEBA — SIN VALIDEZ CONTRACTUAL» y no generan obligaciones, cobros ni alertas.")
+        : el("p", { class: "legal-note" }, "Los documentos de esta empresa solo se emiten como OFICIALES: requieren datos de SKANO completos, plantilla con aprobación legal registrada y ficha completa. Usa VISTA PREVIA para revisar antes de emitir."),
+      el("div", { class: "legal-grid" },
+        el("div", {}, el("h3", {}, "EMITIDOS POR SKANO"), el("ul", { class: "file-list" }, ...gen.map(item))),
+        el("div", {}, el("h3", {}, "APORTADOS POR LA EMPRESA"), el("ul", { class: "file-list" }, ...load.map(item)))),
     );
-  }).catch((err) => card.replaceChildren(el("h2", {}, "Centro Legal y cumplimiento"), el("p", { class: "message" }, C.errorMessage(err))));
+  }).catch((err) => put(card, el("h2", {}, "Centro Legal y cumplimiento"), el("p", { class: "message" }, C.errorMessage(err))));
   return card;
 }
 
 const legalFetchAdmin = (fileId) => () => api("adminLegalAction", { action: "DOWNLOAD", file_id: fileId });
 
-function issueLegal(c, d) {
+/** Vista previa: muestra el PDF tal como se emitiría, con su modalidad y lo que falta. */
+async function showPreview({ title, fetch, onIssue }) {
+  let result = null;
+  const status = el("p", { class: "muted small" }, "Generando vista previa…");
+  const issueBtn = onIssue ? el("button", { class: "primary small", type: "button", disabled: true }, "EMITIR ESTA VERSIÓN") : null;
+  const viewer = LG.openViewer({ el, title, toast, fetchFile: async () => {
+    result = await fetch();
+    const mode = result.render_mode;
+    put(status, 
+      el("span", { class: `pill ${mode === "OFICIAL" ? "on" : mode === "PRUEBA" ? "test" : "pending"}` }, C.RENDER_MODE_LABEL[mode] || mode), " ",
+      mode === "BORRADOR" ? `No se puede emitir todavía. Falta: ${(result.reasons || []).join("; ")}.` : mode === "PRUEBA" ? "Se emitirá como DOCUMENTO DE PRUEBA (sin validez contractual)." : "Cumple los requisitos: se emitirá como documento oficial.");
+    if (issueBtn) {
+      issueBtn.disabled = mode === "BORRADOR";
+      issueBtn.onclick = async () => {
+        issueBtn.disabled = true;
+        try { await onIssue(); document.getElementById("legalViewer")?.close(); } catch (err) { toast(C.errorMessage(err), true); issueBtn.disabled = false; }
+      };
+    }
+    return result;
+  }, extra: issueBtn ? [issueBtn] : [] });
+  document.querySelector("#legalViewer .viewer-body")?.before(status);
+  return viewer;
+}
+
+function legalPreviewFetch(c, d, annex) {
+  return () => api("adminLegalAction", { action: "PREVIEW", company_id: c.company_id, type: d.type, annex_text: annex });
+}
+
+function withAnnex(d, fn) {
+  if (d.type !== "ANEXO_CONTRACTUAL") { fn(undefined); return; }
   openAction({
-    eyebrow: "CENTRO LEGAL", title: `${d.version ? "Emitir nueva versión" : "Emitir"}: ${d.title}`, submit: "EMITIR PDF",
-    reason: "none",
-    text: "Se genera el PDF con logotipo, sello de agua, número y versión. Si la empresa tiene contrato DE PRUEBA, lleva además la marca «DOCUMENTO DE PRUEBA — SIN VALIDEZ CONTRACTUAL». La versión anterior queda reemplazada.",
-    fields: d.type === "ANEXO_CONTRACTUAL" ? [{ name: "annex_text", label: "Condiciones del anexo*", type: "text" }] : [],
+    eyebrow: "ANEXO", title: "Condiciones del anexo", submit: "CONTINUAR", reason: "none",
+    text: "Escribe las condiciones que modifica o agrega este anexo. Se incluyen en el PDF.",
+    fields: [{ name: "annex_text", label: "Condiciones del anexo*", type: "text" }],
     onSubmit: async (v) => {
-      await api("adminLegalAction", { action: "ISSUE", company_id: c.company_id, type: d.type, annex_text: v.annex_text });
-      toast("Documento emitido: queda pendiente de la empresa.");
-      await reload();
+      if (String(v.annex_text || "").trim().length < 10) throw new Error("Escribe las condiciones del anexo (mínimo 10 caracteres).");
+      setTimeout(() => fn(v.annex_text.trim()), 0);
     },
   });
+}
+
+function previewLegal(c, d) {
+  withAnnex(d, (annex) => showPreview({ title: `Vista previa · ${d.title}`, fetch: legalPreviewFetch(c, d, annex) }));
+}
+
+function issueLegal(c, d) {
+  withAnnex(d, (annex) => showPreview({
+    title: `${d.version ? `Nueva versión (v${d.version + 1})` : "Emitir"} · ${d.title}`,
+    fetch: legalPreviewFetch(c, d, annex),
+    onIssue: async () => {
+      const r = await api("adminLegalAction", { action: "ISSUE", company_id: c.company_id, type: d.type, annex_text: annex });
+      toast(`Documento emitido (v${r.version}, ${C.RENDER_MODE_LABEL[r.render_mode] || r.render_mode}). Queda disponible en el portal de la empresa.`);
+      await reload();
+    },
+  }));
 }
 
 async function reviewLegal(c, d) {
@@ -677,7 +852,7 @@ function portfolioCard(c) {
       ev.currentTarget.disabled = true;
       try {
         const r = await api("adminCompanyPortfolio", { company_id: c.company_id });
-        card.replaceChildren(el("h2", {}, "Cartera e importaciones"),
+        put(card, el("h2", {}, "Cartera e importaciones"),
           el("dl", { class: "facts compact" }, el("div", {}, el("dt", {}, "VEHÍCULOS"), el("dd", {}, C.formatNumber(r.vehicles_total))),
             ...Object.entries(r.vehicles_by_status).map(([st, n]) => el("div", {}, el("dt", {}, st), el("dd", {}, C.formatNumber(n))))),
           el("h3", {}, "IMPORTACIONES"),
@@ -694,14 +869,71 @@ function portfolioCard(c) {
 
 // ------------------------------------------------------------ contrato
 
-function openContractDialog(companyId) {
+// Condiciones comerciales: muestra solo los campos que aplican y calcula en vivo.
+function bindCommercial(form) {
+  const box = form.querySelector("[data-commercial]");
+  const calc = box.querySelector("[data-calc]");
+  const E = form.elements;
+  const refresh = () => {
+    const values = formValues(form);
+    const free = values.modality === "PILOTO_GRATUITO";
+    const months = { MENSUAL: 1, SEMESTRAL: 6, ANUAL: 12 }[values.modality];
+    if (!free && E.payment_scheme.value === "PERIODICO" && !months) E.payment_scheme.value = "";
+    E.payment_scheme.querySelector('option[value="PERIODICO"]').disabled = !months;
+    const scheme = E.payment_scheme.value || (months ? "PERIODICO" : "UNICO");
+    box.querySelectorAll("[data-paid]").forEach((n) => { n.hidden = free; });
+    if (!free) {
+      box.querySelectorAll("[data-discount]").forEach((n) => { n.hidden = values.discount_type === "NINGUNO"; });
+      box.querySelector("[data-installments]").hidden = scheme !== "CUOTAS";
+      box.querySelector("[data-payday]").hidden = scheme !== "PERIODICO";
+      box.querySelector("[data-first-date]").firstChild.textContent = scheme === "CUOTAS" ? "Fecha de la primera cuota*" : scheme === "PERIODICO" ? "Fecha del primer pago (opcional)" : "Fecha de pago*";
+    }
+    const { errors, commercial, computed: k } = C.buildCommercial({ ...values, payment_scheme: scheme });
+    const cur = commercial.currency;
+    const rows = free
+      ? [el("p", {}, el("b", {}, "Sin costo para la empresa."), " El PDF lo indica como convenio piloto gratuito.")]
+      : [
+        el("dl", { class: "facts compact" },
+          el("div", {}, el("dt", {}, "NETO"), el("dd", {}, C.formatMoney(k.net, cur))),
+          k.discount ? el("div", {}, el("dt", {}, "DESCUENTO"), el("dd", {}, `– ${C.formatMoney(k.discount, cur)}`)) : null,
+          el("div", {}, el("dt", {}, `IVA ${k.vat_rate} %`), el("dd", {}, C.formatMoney(k.vat, cur))),
+          el("div", {}, el("dt", {}, months && scheme === "PERIODICO" ? `TOTAL ${{ 1: "MENSUAL", 6: "SEMESTRAL", 12: "ANUAL" }[months]}` : "TOTAL"), el("dd", {}, el("b", {}, C.formatMoney(k.total, cur))))),
+        k.schedule.length > 1 ? el("p", { class: "muted small" }, `Cuotas: ${k.schedule.map((x) => `${x.n}) ${C.formatIsoDate(x.date)} ${C.formatMoney(x.amount, cur)}`).join(" · ")}`) : null,
+      ];
+    put(calc, el("p", { class: "eyebrow" }, "CÁLCULO (REFERENCIAL)"), ...rows,
+      errors.length ? el("p", { class: "message" }, errors.join(" ")) : null);
+  };
+  form.addEventListener("input", refresh);
+  form.addEventListener("change", refresh);
+  return refresh;
+}
+const refreshContractCommercial = bindCommercial($("contractForm"));
+const refreshTermsCommercial = bindCommercial($("termsForm"));
+
+function setFormValues(form, values) {
+  for (const [k, v] of Object.entries(values)) {
+    const f = form.elements[k];
+    if (!f) continue;
+    if (f.type === "checkbox") f.checked = v === true;
+    else f.value = v ?? "";
+  }
+}
+
+function openContractDialog(company) {
   const form = $("contractForm");
   form.reset();
-  form.elements.company_id.value = companyId;
+  form.elements.company_id.value = company.company_id;
   const today = new Date();
   form.elements.starts_at.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  // Partes: se proponen los datos de la ficha (editables).
+  const v = C.companyToFormValues(company);
+  setFormValues(form, {
+    company_address: [v.address, v.comuna, v.city, v.region].filter(Boolean).join(", "),
+    rep_name: v.rep_name, rep_rut: v.rep_rut, rep_position: v.rep_position, rep_email: v.rep_email,
+  });
   form.querySelector("[data-custom]").hidden = true;
   form.querySelector("[data-message]").textContent = "";
+  refreshContractCommercial();
   $("contractDialog").showModal();
 }
 
@@ -720,9 +952,10 @@ $("contractForm").addEventListener("submit", (ev) => {
     if (errors.length) { msg.textContent = errors.join("\n"); return; }
     payload.terms = t.terms;
     payload.test_only = values.test_only === true;
+    if (!t.terms.company_address) delete t.terms.company_address;
     await api("adminCreateContract", payload);
     $("contractDialog").close();
-    toast("Borrador de contrato creado. Emite el PDF cuando los datos estén completos.");
+    toast("Borrador de contrato creado. Revisa la VISTA PREVIA y emite el PDF cuando los datos estén completos.");
     await reload();
   });
 });
@@ -771,15 +1004,16 @@ function fileItem(f, fnName) {
       } }, "DESCARGAR")));
 }
 
-function termsFacts(t) {
+function termsFacts(t, snapshot) {
   if (!t) return el("p", { class: "muted" }, "Sin datos del contrato.");
   const r = t.representative || {};
+  const k = snapshot || t.commercial || null;
   const p = t.price || {};
   return el("dl", { class: "facts" },
-    el("div", {}, el("dt", {}, "REPRESENTANTE"), el("dd", {}, [r.name, r.rut ? C.formatRut(r.rut) : "", r.position].filter(Boolean).join(" · ") || "—")),
-    el("div", {}, el("dt", {}, "CORREO"), el("dd", {}, r.email || "—")),
-    el("div", {}, el("dt", {}, "PLAN"), el("dd", {}, t.plan_name || "—")),
-    el("div", {}, el("dt", {}, "PRECIO"), el("dd", {}, p.amount == null ? "—" : `${C.formatMoney(p.amount, p.currency)} ${C.PERIOD_LABEL[p.period] || ""}${p.taxes ? ` · ${p.taxes}` : ""}`)),
+    el("div", {}, el("dt", {}, "REPRESENTANTE"), el("dd", {}, [r.name, r.rut ? `RUT ${C.formatRut(r.rut)}` : "", r.position].filter(Boolean).join(" · ") || "De la ficha de la empresa")),
+    el("div", {}, el("dt", {}, "CORREO"), el("dd", {}, r.email || "De la ficha de la empresa")),
+    el("div", {}, el("dt", {}, "PLAN"), el("dd", {}, k?.plan_name || t.plan_name || "—")),
+    el("div", {}, el("dt", {}, "CONDICIONES"), el("dd", {}, k ? C.commercialSummary(k) : (p.amount == null ? "—" : `${C.formatMoney(p.amount, p.currency)} ${C.PERIOD_LABEL[p.period] || ""}${p.taxes ? ` · ${p.taxes}` : ""}`))),
   );
 }
 
@@ -787,7 +1021,7 @@ function contractDocBox(k) {
   const box = el("div", { class: "doc-box" }, el("p", { class: "muted" }, "Cargando documento del contrato…"));
   api("adminContractAction", { action: "GET", contract_id: k.id })
     .then((d) => box.replaceWith(renderDocBox(d)))
-    .catch((err) => box.replaceChildren(el("p", { class: "message" }, C.errorMessage(err))));
+    .catch((err) => put(box, el("p", { class: "message" }, C.errorMessage(err))));
   return box;
 }
 
@@ -803,13 +1037,22 @@ function renderDocBox(d) {
   const buttons = [];
   if (["BORRADOR", "PENDIENTE_FIRMA", "RECHAZADO"].includes(ds)) {
     buttons.push(el("button", { class: "secondary small", type: "button", onclick: () => openTermsDialog(id, k.terms) }, "EDITAR DATOS"));
-    buttons.push(el("button", { class: "primary small", type: "button", onclick: () => openAction({
-      eyebrow: "EMITIR PDF", title: `Emitir contrato ${k.code || ""} v${(k.document_version || 0) + 1}`, submit: "EMITIR PDF", reason: "none",
-      text: "Se genera un PDF nuevo con los datos actuales y queda disponible para que el representante lo descargue y firme. Las versiones anteriores quedan reemplazadas. La plantilla está pendiente de revisión jurídica.",
-      onSubmit: act(() => ({ action: "ISSUE" }), "PDF emitido: pendiente de firma de la empresa."),
+    buttons.push(el("button", { class: "secondary small", type: "button", onclick: () => showPreview({
+      title: `Vista previa · contrato ${k.code || ""} v${(k.document_version || 0) + 1}`,
+      fetch: () => api("adminContractAction", { action: "PREVIEW", contract_id: id }),
+    }) }, "VISTA PREVIA"));
+    buttons.push(el("button", { class: "primary small", type: "button", onclick: () => showPreview({
+      title: `Emitir contrato ${k.code || ""} v${(k.document_version || 0) + 1}`,
+      fetch: () => api("adminContractAction", { action: "PREVIEW", contract_id: id }),
+      onIssue: async () => {
+        const r = await api("adminContractAction", { contract_id: id, action: "ISSUE" });
+        toast(`PDF emitido${r.render_mode ? ` (${C.RENDER_MODE_LABEL[r.render_mode] || r.render_mode})` : ""}: pendiente de firma de la empresa.`);
+        await reload();
+      },
     }) }, ds === "BORRADOR" && !k.document_version ? "EMITIR PDF" : "EMITIR NUEVA VERSIÓN"));
   }
   const approvalBlocked = !k.test_only && !k.template_ready;
+  const dl = k.company_downloads;
   if (ds === "PENDIENTE_REVISION") {
     buttons.push(el("button", { class: "primary small", type: "button", disabled: approvalBlocked, title: approvalBlocked ? "Bloqueado: contrato real con plantilla pendiente" : "", onclick: () => openAction({
       eyebrow: "REVISIÓN", title: "Aprobar contrato firmado", submit: "APROBAR · DEJAR VIGENTE", reason: "optional", reasonLabel: "Observación*",
@@ -842,14 +1085,15 @@ function renderDocBox(d) {
         k.test_only ? el("span", { class: "pill test" }, "DE PRUEBA") : null,
         el("span", { class: `pill ${C.docPillClass(ds)}` }, C.DOC_STATUS_LABEL[ds] || ds))),
     k.test_only ? el("p", { class: "test-note" }, "DOCUMENTO DE PRUEBA — SIN VALIDEZ CONTRACTUAL. No activa servicios comerciales reales, no genera cobros ni habilita alertas judiciales.") : null,
-    approvalBlocked ? el("p", { class: "legal-note" }, `Contrato real: no puede quedar VIGENTE hasta completar ${(k.template_missing || []).join(", ")}. El bloqueo se aplica en el servidor.`) : null,
+    approvalBlocked ? el("p", { class: "legal-note" }, `Contrato real: no puede emitirse ni quedar VIGENTE hasta completar ${(k.template_missing || []).join(", ")}. El bloqueo se aplica en el servidor.`) : null,
     el("dl", { class: "facts" },
       el("div", {}, el("dt", {}, "VERSIÓN EMITIDA"), el("dd", {}, k.document_version ? `v${k.document_version}` : "Sin emitir")),
       el("div", {}, el("dt", {}, "FIRMADO CARGADO"), el("dd", {}, C.formatDateTime(k.signed_uploaded_at_ms))),
       el("div", {}, el("dt", {}, "APROBADO"), el("dd", {}, C.formatDateTime(k.approved_at_ms))),
-      el("div", {}, el("dt", {}, "PLANTILLA"), el("dd", {}, k.template_version || "—"))),
-    termsFacts(k.terms),
-    k.legal_reviewed ? null : el("p", { class: "legal-note" }, "Plantilla en borrador: pendiente de revisión jurídica. No usar con clientes reales hasta su aprobación."),
+      el("div", {}, el("dt", {}, "MODALIDAD DEL PDF"), el("dd", {}, k.render_mode ? (C.RENDER_MODE_LABEL[k.render_mode] || k.render_mode) : "—")),
+      el("div", {}, el("dt", {}, "DESCARGADO POR LA EMPRESA"), el("dd", {}, !k.document_version ? "—" : dl && dl.version === k.document_version ? `${dl.count} ${dl.count === 1 ? "vez" : "veces"} · última ${C.formatDateTime(dl.last_at_ms)}` : "Aún no")),
+      el("div", {}, el("dt", {}, "PLANTILLA"), el("dd", {}, k.template_version ? `v${k.template_version}` : `vigente v${k.current_template_version ?? 0}${k.legal_reviewed ? " (aprobada)" : " (sin aprobación)"}`))),
+    termsFacts(k.terms, k.commercial_snapshot),
     k.review?.decision === "RECHAZAR" ? el("p", { class: "legal-note" }, `Último rechazo: ${k.review.reason}`) : null,
     buttons.length ? el("div", { class: "btn-row" }, ...buttons) : null,
     el("h3", {}, "ARCHIVOS"),
@@ -866,8 +1110,9 @@ function openTermsDialog(contractId, terms) {
   const form = $("termsForm");
   form.reset();
   form.elements.contract_id.value = contractId;
-  for (const [k, v] of Object.entries(C.termsToFormValues(terms))) if (form.elements[k]) form.elements[k].value = v;
+  setFormValues(form, C.termsToFormValues(terms));
   form.querySelector("[data-message]").textContent = "";
+  refreshTermsCommercial();
   $("termsDialog").showModal();
 }
 
@@ -880,7 +1125,7 @@ $("termsForm").addEventListener("submit", (ev) => {
     if (errors.length) { msg.textContent = errors.join("\n"); return; }
     await api("adminContractAction", { action: "UPDATE_TERMS", contract_id: values.contract_id, terms });
     $("termsDialog").close();
-    toast("Datos guardados. El contrato volvió a borrador: emite el PDF nuevamente.");
+    toast("Datos guardados. El contrato volvió a borrador: revisa la vista previa y emite una nueva versión.");
     await reload();
   });
 });
@@ -889,11 +1134,11 @@ $("termsForm").addEventListener("submit", (ev) => {
 
 async function loadAudit() {
   const body = $("auditBody");
-  body.replaceChildren(el("tr", {}, el("td", { colspan: 5, class: "empty" }, "Cargando…")));
+  put(body, el("tr", {}, el("td", { colspan: 5, class: "empty" }, "Cargando…")));
   try {
     const companyId = $("auditCompany").value.trim();
     const res = await api("adminListAudit", { company_id: companyId || undefined, limit: 100 });
-    body.replaceChildren(...(res.items.length ? res.items.map((a) => el("tr", {},
+    put(body, ...(res.items.length ? res.items.map((a) => el("tr", {},
       td("Fecha", C.formatDateTime(a.at_ms)),
       td("Acción", C.auditLabel(a.action)),
       td("Empresa", a.company_id ? el("code", {}, a.company_id) : "—"),
@@ -901,7 +1146,7 @@ async function loadAudit() {
       td("Motivo", a.reason || "—"),
     )) : [el("tr", {}, el("td", { colspan: 5, class: "empty" }, "Sin registros."))]));
   } catch (err) {
-    body.replaceChildren(el("tr", {}, el("td", { colspan: 5, class: "empty" }, C.errorMessage(err))));
+    put(body, el("tr", {}, el("td", { colspan: 5, class: "empty" }, C.errorMessage(err))));
   }
 }
 $("auditBtn").addEventListener("click", loadAudit);

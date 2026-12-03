@@ -35,7 +35,8 @@ export const LEGAL_EVENT_LABEL = Object.freeze({
   APPROVED: "Aprobado por SKANO",
   REJECTED: "Rechazado por SKANO",
   CORRECTION_REQUESTED: "Corrección solicitada por SKANO",
-  VIEWED: "Visualizado o descargado",
+  VIEWED: "Visualizado por SKANO",
+  DOWNLOADED_BY_COMPANY: "Descargado por la empresa",
 });
 
 export function legalPillClass(status) {

@@ -86,6 +86,10 @@ const AUDIT_LABEL = Object.freeze({
   LEGAL_DOC_APPROVED: "Documento legal aprobado",
   LEGAL_DOC_REJECTED: "Documento legal rechazado",
   LEGAL_DOC_CORRECTION_REQUESTED: "Corrección de documento legal solicitada",
+  SKANO_SETTINGS_UPDATED: "Datos de SKANO actualizados",
+  SKANO_LOGO_UPDATED: "Logotipo de SKANO actualizado",
+  DOC_TEMPLATE_SAVED: "Nueva versión de plantilla guardada",
+  DOC_TEMPLATE_APPROVED: "Aprobación legal de plantilla registrada",
   CONTRACT_REJECTED: "Contrato firmado rechazado",
   CONTRACT_TERMINATED: "Contrato terminado",
   COMPANY_UPDATED: "Empresa modificada",
@@ -177,7 +181,7 @@ export function buildCompanyPayload(values) {
   if (!isValidRut(rut)) errors.push("RUT inválido.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) errors.push("Correo principal inválido.");
   const representatives = trimmed(values.rep_name)
-    ? [{ name: trimmed(values.rep_name), rut: trimmed(values.rep_rut) || undefined, email: trimmed(values.rep_email) || undefined }]
+    ? [{ name: trimmed(values.rep_name), rut: trimmed(values.rep_rut) || undefined, role: trimmed(values.rep_position) || undefined, email: trimmed(values.rep_email) || undefined }]
     : [];
   if (representatives[0]?.rut && !isValidRut(representatives[0].rut)) errors.push("RUT del representante inválido.");
   const contacts = trimmed(values.contact_name)
@@ -185,7 +189,11 @@ export function buildCompanyPayload(values) {
     : [];
   return {
     errors,
-    payload: { legal_name: legal, trade_name: trade, rut, primary_email: email, representatives, contacts, notes: trimmed(values.notes) },
+    payload: {
+      legal_name: legal, trade_name: trade, rut, primary_email: email, representatives, contacts, notes: trimmed(values.notes),
+      business_activity: trimmed(values.business_activity), address: trimmed(values.address), comuna: trimmed(values.comuna),
+      city: trimmed(values.city), region: trimmed(values.region),
+    },
   };
 }
 
@@ -327,14 +335,113 @@ export function shortHash(h) {
   return s.length > 16 ? `${s.slice(0, 8)}…${s.slice(-8)}` : s;
 }
 
+// ------------------------------------------------------------ condiciones comerciales
+
+export const MODALITY_LABEL = Object.freeze({
+  PILOTO_GRATUITO: "Convenio piloto gratuito", PILOTO_PAGADO: "Convenio piloto pagado",
+  MENSUAL: "Contrato mensual", SEMESTRAL: "Contrato semestral", ANUAL: "Contrato anual",
+});
+const MODALITY_MONTHS = { PILOTO_GRATUITO: null, PILOTO_PAGADO: null, MENSUAL: 1, SEMESTRAL: 6, ANUAL: 12 };
+export const SCHEME_LABEL = Object.freeze({ UNICO: "Pago único", CUOTAS: "Pago en cuotas", PERIODICO: "Pago periódico" });
+export const DISCOUNT_LABEL = Object.freeze({ NINGUNO: "Sin descuento", PORCENTAJE: "Porcentaje", MONTO: "Monto fijo" });
+export const VAT_RATE = 19;
+
+/** Número escrito en formato chileno ("1.285.200", "14,88") → Number o null. */
+export function parseAmount(v) {
+  const s = trimmed(v).replace(/\s/g, "").replace(/^\$/, "");
+  if (!s) return null;
+  const n = Number(s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+const roundTo = (n, currency) => (currency === "UF" ? Math.round(n * 100) / 100 : Math.round(n));
+
+function addMonthsIso(iso, n) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(d, last));
+  return t.toISOString().slice(0, 10);
+}
+
 /**
- * Términos comerciales del formulario → objeto `terms` del backend.
- * Validación de forma; la validación definitiva es del backend.
- * `requireAll` exige lo necesario para emitir el PDF.
+ * Cálculo informativo (vista en vivo del formulario). Replica el cálculo del
+ * servidor, que es el único que se guarda y se imprime en el PDF.
+ */
+export function computeCommercial(c) {
+  const free = c.modality === "PILOTO_GRATUITO";
+  const net = free ? 0 : Number(c.net_amount) || 0;
+  let discount = 0;
+  if (!free && c.discount?.type === "PORCENTAJE") discount = roundTo((net * (Number(c.discount.value) || 0)) / 100, c.currency);
+  if (!free && c.discount?.type === "MONTO") discount = roundTo(Number(c.discount.value) || 0, c.currency);
+  const netAfter = roundTo(Math.max(0, net - discount), c.currency);
+  const vat = !free && c.vat_applies !== false ? roundTo((netAfter * VAT_RATE) / 100, c.currency) : 0;
+  const total = roundTo(netAfter + vat, c.currency);
+  const schedule = [];
+  if (!free && total > 0 && /^\d{4}-\d{2}-\d{2}$/.test(c.first_payment_date || "")) {
+    if (c.payment_scheme === "CUOTAS" && c.installments >= 2) {
+      const base = roundTo(total / c.installments, c.currency);
+      for (let i = 0; i < c.installments; i += 1) {
+        schedule.push({ n: i + 1, date: addMonthsIso(c.first_payment_date, i), amount: i === c.installments - 1 ? roundTo(total - base * (c.installments - 1), c.currency) : base });
+      }
+    } else {
+      schedule.push({ n: 1, date: c.first_payment_date, amount: total });
+    }
+  }
+  return { net, discount, net_after_discount: netAfter, vat_rate: !free && c.vat_applies !== false ? VAT_RATE : 0, vat, total, schedule, over_discount: discount > net };
+}
+
+/** Formulario → objeto `commercial` (forma; la validación definitiva es del backend). */
+export function buildCommercial(values, { requireAll = false } = {}) {
+  const errors = [];
+  const modality = Object.hasOwn(MODALITY_LABEL, values.modality) ? values.modality : "MENSUAL";
+  const free = modality === "PILOTO_GRATUITO";
+  const currency = values.currency === "UF" ? "UF" : "CLP";
+  const out = {
+    modality, plan_name: trimmed(values.plan_name), currency,
+    vat_applies: free ? false : values.vat_applies !== false && values.vat_applies !== "false",
+    payment_scheme: free ? "UNICO" : (Object.hasOwn(SCHEME_LABEL, values.payment_scheme) ? values.payment_scheme : (MODALITY_MONTHS[modality] ? "PERIODICO" : "UNICO")),
+    first_payment_date: trimmed(values.first_payment_date),
+    payment_method: trimmed(values.payment_method),
+    payment_terms: trimmed(values.payment_terms),
+  };
+  if (!free) {
+    const net = parseAmount(values.net_amount);
+    if (Number.isNaN(net) || (net != null && net <= 0)) errors.push("Valor neto inválido (debe ser mayor que cero; para un piloto sin costo elige «Convenio piloto gratuito»).");
+    else if (net != null) out.net_amount = net;
+    else if (requireAll) errors.push("Falta el valor neto.");
+    const dtype = Object.hasOwn(DISCOUNT_LABEL, values.discount_type) ? values.discount_type : "NINGUNO";
+    if (dtype !== "NINGUNO") {
+      const dv = parseAmount(values.discount_value);
+      if (dv == null || Number.isNaN(dv) || dv < 0 || (dtype === "PORCENTAJE" && dv > 100)) errors.push("Descuento inválido.");
+      else out.discount = { type: dtype, value: dv, reason: trimmed(values.discount_reason) };
+    }
+    if (out.payment_scheme === "CUOTAS") {
+      const n = Number(values.installments);
+      if (!Number.isInteger(n) || n < 2 || n > 36) errors.push("Cuotas: entre 2 y 36.");
+      else out.installments = n;
+    }
+    if (out.payment_scheme === "PERIODICO") {
+      if (!MODALITY_MONTHS[modality]) errors.push("El pago periódico corresponde a contratos mensuales, semestrales o anuales.");
+      const day = Number(values.payment_day);
+      if (trimmed(values.payment_day) && (!Number.isInteger(day) || day < 1 || day > 28)) errors.push("Día de pago: entre 1 y 28.");
+      else if (trimmed(values.payment_day)) out.payment_day = day;
+      else if (requireAll) errors.push("Falta el día de pago.");
+    } else if (requireAll && !out.first_payment_date) errors.push("Falta la fecha de pago.");
+  }
+  if (out.first_payment_date && !/^\d{4}-\d{2}-\d{2}$/.test(out.first_payment_date)) errors.push("Fecha de pago inválida.");
+  if (requireAll && out.plan_name.length < 2) errors.push("Falta el plan contratado.");
+  const calc = computeCommercial(out);
+  if (calc.over_discount) errors.push("El descuento no puede superar el valor neto.");
+  return { errors, commercial: out, computed: calc };
+}
+
+/**
+ * Términos del formulario → objeto `terms` del backend. El representante y el
+ * domicilio, si se dejan vacíos, se toman de la ficha de la empresa.
  */
 export function buildTermsPayload(values, { requireAll = false } = {}) {
   const errors = [];
-  const amountRaw = trimmed(values.price_amount).replace(/\./g, "").replace(",", ".");
   const terms = {
     company_address: trimmed(values.company_address),
     representative: {
@@ -343,28 +450,15 @@ export function buildTermsPayload(values, { requireAll = false } = {}) {
       position: trimmed(values.rep_position),
       email: trimmed(values.rep_email).toLowerCase(),
     },
-    plan_name: trimmed(values.plan_name),
-    price: {
-      amount: amountRaw === "" ? null : Number(amountRaw),
-      currency: values.price_currency === "UF" ? "UF" : "CLP",
-      period: ["MENSUAL", "ANUAL", "UNICO"].includes(values.price_period) ? values.price_period : "MENSUAL",
-      taxes: trimmed(values.price_taxes),
-    },
-    payment_terms: trimmed(values.payment_terms),
     conditions: trimmed(values.conditions),
   };
   const r = terms.representative;
   if (r.rut && !isValidRut(r.rut)) errors.push("RUT del representante inválido.");
   if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) errors.push("Correo del representante inválido.");
-  if (terms.price.amount != null && (!Number.isFinite(terms.price.amount) || terms.price.amount < 0)) errors.push("Precio inválido.");
-  if (requireAll) {
-    if (r.name.length < 3) errors.push("Falta el nombre del representante legal.");
-    if (!r.rut) errors.push("Falta el RUT del representante legal.");
-    if (!r.email) errors.push("Falta el correo del representante legal.");
-    if (terms.plan_name.length < 2) errors.push("Falta el plan contratado.");
-    if (terms.price.amount == null) errors.push("Falta el precio.");
-  }
-  if (terms.price.amount == null) delete terms.price.amount;
+  const k = buildCommercial(values, { requireAll });
+  errors.push(...k.errors);
+  terms.commercial = k.commercial;
+  terms.plan_name = k.commercial.plan_name;
   return { errors, terms };
 }
 
@@ -373,14 +467,113 @@ export function termsToFormValues(t) {
   const terms = t || {};
   const r = terms.representative || {};
   const p = terms.price || {};
+  // Contratos anteriores: solo «precio» y «periodicidad».
+  const k = terms.commercial || {
+    modality: p.period === "ANUAL" ? "ANUAL" : p.period === "UNICO" ? "PILOTO_PAGADO" : "MENSUAL",
+    plan_name: terms.plan_name || "", currency: p.currency || "CLP", net_amount: p.amount,
+    vat_applies: /iva/i.test(p.taxes || "") || p.amount == null, payment_terms: terms.payment_terms || "",
+  };
+  const amount = (n) => (n == null || n === "" || (k.modality === "PILOTO_GRATUITO" && !n) ? "" : String(n).replace(".", ","));
   return {
     company_address: terms.company_address || "", rep_name: r.name || "", rep_rut: r.rut ? formatRut(r.rut) : "",
-    rep_position: r.position || "", rep_email: r.email || "", plan_name: terms.plan_name || "",
-    price_amount: p.amount == null ? "" : String(p.amount), price_currency: p.currency || "CLP",
-    price_period: p.period || "MENSUAL", price_taxes: p.taxes || "", payment_terms: terms.payment_terms || "",
+    rep_position: r.position || "", rep_email: r.email || "",
+    modality: k.modality || "MENSUAL", plan_name: k.plan_name || terms.plan_name || "", currency: k.currency || "CLP",
+    net_amount: amount(k.net_amount), vat_applies: k.vat_applies !== false,
+    discount_type: k.discount?.type || "NINGUNO", discount_value: k.discount?.type && k.discount.type !== "NINGUNO" ? amount(k.discount.value) : "",
+    discount_reason: k.discount?.reason || "",
+    payment_scheme: k.payment_scheme || "", installments: k.installments > 1 ? String(k.installments) : "",
+    first_payment_date: k.first_payment_date || "", payment_day: k.payment_day ? String(k.payment_day) : "",
+    payment_method: k.payment_method || "", payment_terms: k.payment_terms || terms.payment_terms || "",
     conditions: terms.conditions || "",
   };
 }
+
+/** Fecha ISO (AAAA-MM-DD) → dd-mm-aaaa. */
+export function formatIsoDate(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : "—";
+}
+
+/** Resumen de una línea de las condiciones comerciales. */
+export function commercialSummary(k) {
+  if (!k) return "—";
+  const c = k.computed || computeCommercial(k);
+  if (k.modality === "PILOTO_GRATUITO") return `${MODALITY_LABEL[k.modality]} · sin costo`;
+  const parts = [MODALITY_LABEL[k.modality] || k.modality, `neto ${formatMoney(c.net_after_discount, k.currency)}`];
+  if (c.vat) parts.push(`IVA ${formatMoney(c.vat, k.currency)}`);
+  parts.push(`total ${formatMoney(c.total, k.currency)}`);
+  if (k.payment_scheme === "CUOTAS") parts.push(`${k.installments} cuotas`);
+  if (k.payment_scheme === "PERIODICO" && k.payment_day) parts.push(`pago día ${k.payment_day}`);
+  return parts.join(" · ");
+}
+
+// ------------------------------------------------------------ ficha de empresa (edición)
+
+export const COMPANY_EDIT_FIELDS = Object.freeze([
+  ["legal_name", "Razón social*", 200], ["trade_name", "Nombre comercial*", 120], ["primary_email", "Correo principal*", 160],
+  ["business_activity", "Giro", 200], ["address", "Domicilio (calle y número)", 200], ["comuna", "Comuna", 80],
+  ["city", "Ciudad", 80], ["region", "Región", 80],
+]);
+
+/** Ficha → valores del formulario de edición. */
+export function companyToFormValues(c = {}) {
+  const rep = (c.representatives || [])[0] || {};
+  const con = (c.contacts || [])[0] || {};
+  const out = {};
+  for (const [k] of COMPANY_EDIT_FIELDS) out[k] = c[k] || "";
+  Object.assign(out, {
+    rep_name: rep.name || "", rep_rut: rep.rut ? formatRut(rep.rut) : "", rep_position: rep.role || "", rep_email: rep.email || "", rep_phone: rep.phone || "",
+    contact_name: con.name || "", contact_email: con.email || "", contact_phone: con.phone || "", notes: c.notes || "",
+  });
+  return out;
+}
+
+/**
+ * Formulario de edición → { fields } con SOLO lo que cambió (el RUT de la
+ * empresa no es editable). Los representantes y contactos adicionales que no
+ * aparecen en el formulario se conservan.
+ */
+export function buildCompanyUpdate(values, company = {}) {
+  const errors = [];
+  const fields = {};
+  const before = companyToFormValues(company);
+  for (const [k] of COMPANY_EDIT_FIELDS) {
+    const v = k === "primary_email" ? trimmed(values[k]).toLowerCase() : trimmed(values[k]);
+    if (v !== trimmed(before[k])) fields[k] = v;
+  }
+  if ("legal_name" in fields && fields.legal_name.length < 3) errors.push("Razón social: mínimo 3 caracteres.");
+  if ("trade_name" in fields && fields.trade_name.length < 2) errors.push("Nombre comercial: mínimo 2 caracteres.");
+  if ("primary_email" in fields && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(fields.primary_email)) errors.push("Correo principal inválido.");
+  const person = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => v));
+  const repChanged = ["rep_name", "rep_rut", "rep_position", "rep_email", "rep_phone"].some((k) => trimmed(values[k]) !== trimmed(before[k]));
+  if (repChanged) {
+    const rest = (company.representatives || []).slice(1);
+    const rep = person({ name: trimmed(values.rep_name), rut: trimmed(values.rep_rut), role: trimmed(values.rep_position), email: trimmed(values.rep_email).toLowerCase(), phone: trimmed(values.rep_phone) });
+    if (rep.rut && !isValidRut(rep.rut)) errors.push("RUT del representante inválido.");
+    if (rep.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rep.email)) errors.push("Correo del representante inválido.");
+    if (!rep.name && (rep.rut || rep.role || rep.email || rep.phone)) errors.push("Indica el nombre del representante legal.");
+    fields.representatives = rep.name ? [rep, ...rest] : rest;
+  }
+  const conChanged = ["contact_name", "contact_email", "contact_phone"].some((k) => trimmed(values[k]) !== trimmed(before[k]));
+  if (conChanged) {
+    const rest = (company.contacts || []).slice(1);
+    const con = person({ name: trimmed(values.contact_name), email: trimmed(values.contact_email).toLowerCase(), phone: trimmed(values.contact_phone) });
+    if (!con.name && (con.email || con.phone)) errors.push("Indica el nombre del contacto.");
+    fields.contacts = con.name ? [con, ...rest] : rest;
+  }
+  if (trimmed(values.notes) !== trimmed(before.notes)) fields.notes = trimmed(values.notes);
+  return { errors, fields };
+}
+
+/** Faltantes de la ficha para documentos oficiales (mismo criterio que el servidor). */
+export function companyMissingForOfficial(c = {}) {
+  const rep = (c.representatives || [])[0] || {};
+  const req = [[c.legal_name, "razón social"], [c.rut, "RUT"], [c.address, "domicilio"], [c.comuna, "comuna"], [c.city, "ciudad"], [c.region, "región"], [rep.name, "representante legal"], [rep.rut, "RUT del representante"]];
+  return req.filter(([v]) => !trimmed(v)).map(([, l]) => l);
+}
+
+export const RENDER_MODE_LABEL = Object.freeze({ OFICIAL: "Oficial", PRUEBA: "De prueba", BORRADOR: "Borrador (vista previa)", MODELO: "Modelo" });
+export const TEMPLATE_STATUS_LABEL = Object.freeze({ BORRADOR: "Borrador · sin aprobación", APROBADA: "Aprobada (declaración interna)" });
 
 /** Estado comercial resumido para el indicador superior. */
 export function commercialStatus(docStatus, state, testOnly = false) {

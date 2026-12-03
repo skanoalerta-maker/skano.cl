@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css?v=20261123-2">
+  <link rel="stylesheet" href="admin.css?v=20261202-1">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -57,6 +57,7 @@
         <button class="nav-item active" data-view="overview" type="button"><span>◎</span>Resumen</button>
         <button class="nav-item" data-view="companies" type="button"><span>▦</span>Empresas</button>
         <button class="nav-item" data-view="legal" type="button"><span>§</span>Centro Legal</button>
+        <button class="nav-item" data-view="skano" type="button"><span>⚙</span>Configuración de SKANO</button>
         <button class="nav-item" data-view="audit" type="button"><span>≡</span>Historial de actividad</button>
       </nav>
       <div class="session-card">
@@ -125,6 +126,9 @@
       <!-- Centro Legal: bases legales y documentos -->
       <section class="view" id="view-legal"></section>
 
+      <!-- Configuración de SKANO: datos del prestador y plantillas -->
+      <section class="view" id="view-skano"></section>
+
       <!-- Auditoría -->
       <section class="view" id="view-audit">
         <div class="section-heading">
@@ -150,6 +154,13 @@
         <label>Correo principal*<input name="primary_email" type="email" required></label>
         <label>Representante legal<input name="rep_name" maxlength="120"></label>
         <label>RUT representante<input name="rep_rut"></label>
+        <label>Cargo del representante<input name="rep_position" maxlength="80"></label>
+        <label>Correo representante<input name="rep_email" type="email"></label>
+        <label class="span-2">Giro<input name="business_activity" maxlength="200"></label>
+        <label class="span-2">Domicilio (calle y número)<input name="address" maxlength="200"></label>
+        <label>Comuna<input name="comuna" maxlength="80"></label>
+        <label>Ciudad<input name="city" maxlength="80"></label>
+        <label>Región<input name="region" maxlength="80"></label>
         <label>Contacto autorizado<input name="contact_name" maxlength="120"></label>
         <label>Correo contacto<input name="contact_email" type="email"></label>
         <label>Teléfono contacto<input name="contact_phone" maxlength="30"></label>
@@ -185,23 +196,39 @@
         <label>Cupo encargos<input name="theft_quota" inputmode="numeric" value="0"></label>
       </fieldset>
       <fieldset class="modules terms">
-        <legend>Datos del contrato (aparecen en el PDF)</legend>
+        <legend>Partes (aparecen en el PDF)</legend>
+        <p class="form-note span-2" data-party-note>Si dejas vacío el representante o el domicilio, se usan los de la ficha de la empresa.</p>
         <label class="span-2">Domicilio de la empresa<input name="company_address" maxlength="200"></label>
-        <label>Representante legal*<input name="rep_name" maxlength="120"></label>
-        <label>RUT representante*<input name="rep_rut" placeholder="12.345.678-5"></label>
+        <label>Representante legal<input name="rep_name" maxlength="120"></label>
+        <label>RUT representante<input name="rep_rut" placeholder="12.345.678-5"></label>
         <label>Cargo<input name="rep_position" maxlength="80"></label>
-        <label>Correo representante*<input name="rep_email" type="email" maxlength="160"></label>
-        <label>Plan contratado*<input name="plan_name" maxlength="80"></label>
-        <label>Precio*<input name="price_amount" inputmode="decimal"></label>
-        <label>Moneda<select name="price_currency"><option value="CLP">CLP</option><option value="UF">UF</option></select></label>
-        <label>Periodicidad<select name="price_period"><option value="MENSUAL">Mensual</option><option value="ANUAL">Anual</option><option value="UNICO">Pago único</option></select></label>
-        <label>Impuestos<input name="price_taxes" maxlength="80" placeholder="Ej.: + IVA"></label>
-        <label class="span-2">Forma de pago<textarea name="payment_terms" maxlength="600"></textarea></label>
+        <label>Correo representante<input name="rep_email" type="email" maxlength="160"></label>
+      </fieldset>
+      <fieldset class="modules terms" data-commercial>
+        <legend>Condiciones comerciales</legend>
+        <label>Modalidad*<select name="modality">
+          <option value="PILOTO_GRATUITO">Convenio piloto gratuito</option><option value="PILOTO_PAGADO">Convenio piloto pagado</option>
+          <option value="MENSUAL" selected>Contrato mensual</option><option value="SEMESTRAL">Contrato semestral</option><option value="ANUAL">Contrato anual</option>
+        </select></label>
+        <label>Plan contratado*<input name="plan_name" maxlength="80" placeholder="Ej.: Plan Empresas 500"></label>
+        <label data-paid>Moneda<select name="currency"><option value="CLP">Pesos (CLP)</option><option value="UF">UF</option></select></label>
+        <label data-paid>Valor neto del período*<input name="net_amount" inputmode="decimal" placeholder="Ej.: 350.000"></label>
+        <label data-paid class="check"><input type="checkbox" name="vat_applies" checked> Afecto a IVA (19 %)</label>
+        <label data-paid>Descuento<select name="discount_type"><option value="NINGUNO">Sin descuento</option><option value="PORCENTAJE">Porcentaje (%)</option><option value="MONTO">Monto fijo</option></select></label>
+        <label data-paid data-discount hidden>Valor del descuento<input name="discount_value" inputmode="decimal"></label>
+        <label data-paid data-discount hidden>Motivo del descuento<input name="discount_reason" maxlength="200"></label>
+        <label data-paid>Forma de pago*<select name="payment_scheme"><option value="">Según modalidad</option><option value="UNICO">Pago único</option><option value="CUOTAS">Pago en cuotas</option><option value="PERIODICO">Pago periódico</option></select></label>
+        <label data-paid data-installments hidden>Número de cuotas*<input name="installments" inputmode="numeric" placeholder="2 a 36"></label>
+        <label data-paid data-first-date>Fecha de pago (primera cuota)*<input name="first_payment_date" type="date"></label>
+        <label data-paid data-payday hidden>Día de pago del período*<input name="payment_day" inputmode="numeric" placeholder="1 a 28"></label>
+        <label data-paid class="span-2">Medio de pago<input name="payment_method" maxlength="200" placeholder="Ej.: transferencia a la cuenta indicada en el contrato"></label>
+        <label data-paid class="span-2">Condiciones de pago<textarea name="payment_terms" maxlength="600"></textarea></label>
+        <div class="calc span-2" data-calc aria-live="polite"></div>
         <label class="span-2">Condiciones particulares<textarea name="conditions" maxlength="2000"></textarea></label>
-        <p class="form-note span-2">Los campos con * son obligatorios para emitir el PDF. La plantilla legal está pendiente de revisión jurídica.</p>
+        <p class="form-note span-2">Los campos con * son obligatorios para emitir el PDF. Los montos definitivos los calcula el servidor y son los que aparecen en el documento.</p>
       </fieldset>
       <p class="form-note">Las alertas por detección y la evidencia compartida quedan deshabilitadas (base legal pendiente).</p>
-      <label class="check-line test-flag"><input type="checkbox" name="test_only"> <span><b>Contrato DE PRUEBA</b> — sin validez contractual, sin cobro, cupo máximo 1.000 por módulo. Mientras la plantilla no tenga los datos legales de SKANO ni revisión jurídica, solo los contratos DE PRUEBA pueden aprobarse.</span></label>
+      <label class="check-line test-flag"><input type="checkbox" name="test_only"> <span><b>Contrato DE PRUEBA</b> — sin validez contractual, sin cobro, cupo máximo 1.000 por módulo. Sus documentos llevan siempre la marca «DOCUMENTO DE PRUEBA». Un contrato real solo se emite como documento oficial (datos de SKANO completos y plantilla con aprobación legal registrada).</span></label>
       <p class="form-note">El contrato se crea como BORRADOR: no habilita módulos hasta emitir el PDF, recibir la firma y aprobarlo. La marca DE PRUEBA no se puede cambiar después.</p>
       <label>Observaciones administrativas<textarea name="notes" maxlength="1000"></textarea></label>
       <p class="message" data-message role="alert"></p>
@@ -214,23 +241,39 @@
     <form id="termsForm" class="modal" method="dialog" novalidate>
       <button class="close" type="button" data-close aria-label="Cerrar">×</button>
       <p class="eyebrow">CONTRATO</p><h2>Editar datos del contrato</h2>
-      <p class="muted">Guardar vuelve el contrato a BORRADOR: el PDF emitido anteriormente deja de estar disponible y deberás emitir uno nuevo.</p>
+      <p class="muted">Guardar vuelve el contrato a BORRADOR y deberás emitir una nueva versión del PDF. Las versiones anteriores se conservan en el historial.</p>
       <input type="hidden" name="contract_id">
       <fieldset class="modules terms">
-        <legend>Datos del contrato (aparecen en el PDF)</legend>
+        <legend>Partes (aparecen en el PDF)</legend>
+        <p class="form-note span-2" data-party-note>Si dejas vacío el representante o el domicilio, se usan los de la ficha de la empresa.</p>
         <label class="span-2">Domicilio de la empresa<input name="company_address" maxlength="200"></label>
-        <label>Representante legal*<input name="rep_name" maxlength="120"></label>
-        <label>RUT representante*<input name="rep_rut" placeholder="12.345.678-5"></label>
+        <label>Representante legal<input name="rep_name" maxlength="120"></label>
+        <label>RUT representante<input name="rep_rut" placeholder="12.345.678-5"></label>
         <label>Cargo<input name="rep_position" maxlength="80"></label>
-        <label>Correo representante*<input name="rep_email" type="email" maxlength="160"></label>
-        <label>Plan contratado*<input name="plan_name" maxlength="80"></label>
-        <label>Precio*<input name="price_amount" inputmode="decimal"></label>
-        <label>Moneda<select name="price_currency"><option value="CLP">CLP</option><option value="UF">UF</option></select></label>
-        <label>Periodicidad<select name="price_period"><option value="MENSUAL">Mensual</option><option value="ANUAL">Anual</option><option value="UNICO">Pago único</option></select></label>
-        <label>Impuestos<input name="price_taxes" maxlength="80" placeholder="Ej.: + IVA"></label>
-        <label class="span-2">Forma de pago<textarea name="payment_terms" maxlength="600"></textarea></label>
+        <label>Correo representante<input name="rep_email" type="email" maxlength="160"></label>
+      </fieldset>
+      <fieldset class="modules terms" data-commercial>
+        <legend>Condiciones comerciales</legend>
+        <label>Modalidad*<select name="modality">
+          <option value="PILOTO_GRATUITO">Convenio piloto gratuito</option><option value="PILOTO_PAGADO">Convenio piloto pagado</option>
+          <option value="MENSUAL" selected>Contrato mensual</option><option value="SEMESTRAL">Contrato semestral</option><option value="ANUAL">Contrato anual</option>
+        </select></label>
+        <label>Plan contratado*<input name="plan_name" maxlength="80" placeholder="Ej.: Plan Empresas 500"></label>
+        <label data-paid>Moneda<select name="currency"><option value="CLP">Pesos (CLP)</option><option value="UF">UF</option></select></label>
+        <label data-paid>Valor neto del período*<input name="net_amount" inputmode="decimal" placeholder="Ej.: 350.000"></label>
+        <label data-paid class="check"><input type="checkbox" name="vat_applies" checked> Afecto a IVA (19 %)</label>
+        <label data-paid>Descuento<select name="discount_type"><option value="NINGUNO">Sin descuento</option><option value="PORCENTAJE">Porcentaje (%)</option><option value="MONTO">Monto fijo</option></select></label>
+        <label data-paid data-discount hidden>Valor del descuento<input name="discount_value" inputmode="decimal"></label>
+        <label data-paid data-discount hidden>Motivo del descuento<input name="discount_reason" maxlength="200"></label>
+        <label data-paid>Forma de pago*<select name="payment_scheme"><option value="">Según modalidad</option><option value="UNICO">Pago único</option><option value="CUOTAS">Pago en cuotas</option><option value="PERIODICO">Pago periódico</option></select></label>
+        <label data-paid data-installments hidden>Número de cuotas*<input name="installments" inputmode="numeric" placeholder="2 a 36"></label>
+        <label data-paid data-first-date>Fecha de pago (primera cuota)*<input name="first_payment_date" type="date"></label>
+        <label data-paid data-payday hidden>Día de pago del período*<input name="payment_day" inputmode="numeric" placeholder="1 a 28"></label>
+        <label data-paid class="span-2">Medio de pago<input name="payment_method" maxlength="200" placeholder="Ej.: transferencia a la cuenta indicada en el contrato"></label>
+        <label data-paid class="span-2">Condiciones de pago<textarea name="payment_terms" maxlength="600"></textarea></label>
+        <div class="calc span-2" data-calc aria-live="polite"></div>
         <label class="span-2">Condiciones particulares<textarea name="conditions" maxlength="2000"></textarea></label>
-        <p class="form-note span-2">Los campos con * son obligatorios para emitir el PDF. La plantilla legal está pendiente de revisión jurídica.</p>
+        <p class="form-note span-2">Los campos con * son obligatorios para emitir el PDF. Los montos definitivos los calcula el servidor y son los que aparecen en el documento.</p>
       </fieldset>
       <p class="message" data-message role="alert"></p>
       <div class="modal-actions"><button class="secondary" type="button" data-close>CANCELAR</button><button class="primary" type="submit">GUARDAR BORRADOR</button></div>
@@ -252,6 +295,6 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script type="module" src="admin.js?v=20261123-2"></script>
+  <script type="module" src="admin.js?v=20261202-1"></script>
 </body>
 </html>
