@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../admin/admin.css?v=20261123-1">
-  <link rel="stylesheet" href="portal.css?v=20261203-1">
+  <link rel="stylesheet" href="portal.css?v=20261203-2">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -81,6 +81,16 @@
     </div>
   </section>
 
+  <!-- Confirmación de correo de notificaciones (no requiere cuenta) -->
+  <section id="confirmEmail" class="center-state" hidden>
+    <div class="state-card">
+      <p class="eyebrow">NOTIFICACIONES</p>
+      <h1 id="confirmTitle">Confirmando tu correo…</h1>
+      <p id="confirmText">Espera un momento.</p>
+      <div class="btn-row"><a class="ghost button-link" href="./">IR AL PORTAL</a></div>
+    </div>
+  </section>
+
   <!-- Selección de empresa / sin empresa -->
   <section id="picker" class="center-state" hidden>
     <div class="state-card">
@@ -127,6 +137,7 @@
       <section class="view" id="view-imports"></section>
       <section class="view" id="view-documents"></section>
       <section class="view" id="view-legal"></section>
+      <section class="view" id="view-notifications"></section>
       <section class="view" id="view-settings"></section>
     </main>
   </div>
@@ -163,6 +174,6 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script type="module" src="portal.js?v=20261202-1"></script>
+  <script type="module" src="portal.js?v=20261203-1"></script>
 </body>
 </html>

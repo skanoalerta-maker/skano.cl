@@ -10,7 +10,8 @@ const PERMS = {
 };
 
 test("menú según permisos", () => {
-  assert.equal(C.visibleMenu(PERMS.ADMIN).length, 13);
+  assert.equal(C.visibleMenu(PERMS.ADMIN).length, 14);
+  assert.ok(C.visibleMenu(PERMS.ADMIN).some((m) => m.view === "notifications"), "solo el administrador configura notificaciones");
   assert.deepEqual(C.visibleMenu(PERMS.OPER).map((m) => m.view), ["home", "vehicles", "theft", "import", "imports", "documents", "legal", "contract", "settings"]);
   assert.deepEqual(C.visibleMenu(PERMS.REV).map((m) => m.view), ["home", "vehicles", "theft", "review", "documents", "legal", "contract", "settings"]);
   assert.deepEqual(C.visibleMenu(PERMS.ALERT).map((m) => m.view), ["home", "vehicles", "theft", "alerts", "settings"]);
@@ -70,4 +71,11 @@ test("archivos: tipo y tamaño", () => {
 test("el portal no ofrece roles de plataforma", () => {
   assert.ok(!C.ASSIGNABLE_ROLES.some(([r]) => r === "SUPERADMIN_SKANO"));
   assert.ok(C.isTestHost("localhost") && !C.isTestHost("www.skano.cl"));
+});
+
+test("enlace de confirmación de correo de notificaciones", () => {
+  const t = "A".repeat(43);
+  assert.equal(C.parseConfirmHash(`#/confirmar-correo/${t}`), t);
+  assert.equal(C.parseConfirmHash("#/confirmar-correo/corto"), null);
+  assert.equal(C.parseInviteHash(`#/confirmar-correo/${t}`), null, "no se confunde con una invitación");
 });

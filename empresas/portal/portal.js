@@ -9,7 +9,7 @@
 // - Sin innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./portal-core.mjs?v=20261123-1";
+import * as C from "./portal-core.mjs?v=20261203-1";
 import * as LG from "../admin/legal-ui.mjs?v=20261202-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText } from "../judicial-firebase.mjs?v=20261122-2";
 
@@ -24,7 +24,7 @@ function commercialLine(k) {
 }
 
 const $ = (id) => document.getElementById(id);
-const SCREENS = ["envBlocked", "loading", "login", "verify", "tempPassword", "picker", "app"];
+const SCREENS = ["envBlocked", "loading", "login", "verify", "tempPassword", "picker", "app", "confirmEmail"];
 const screen = (id) => { for (const s of SCREENS) $(s).hidden = s !== id; };
 
 screen("loading");
@@ -32,7 +32,9 @@ screen("loading");
 // ------------------------------------------------------------ invitación
 // El token llega en el fragmento; se retira de la URL de inmediato y se
 // guarda solo en esta pestaña.
-let pendingInvite = C.parseInviteHash(location.hash);
+// Confirmación de correo de notificaciones: no requiere cuenta ni sesión.
+const confirmToken = C.parseConfirmHash(location.hash);
+let pendingInvite = confirmToken ? null : C.parseInviteHash(location.hash);
 try {
   if (pendingInvite) sessionStorage.setItem("skano_invite", pendingInvite);
   else pendingInvite = C.parseInviteHash(`#t=${sessionStorage.getItem("skano_invite") || ""}`);
@@ -47,6 +49,18 @@ if (!FBX) {
   throw new Error("SKANO portal: entorno no habilitado");
 }
 const { auth, functions, A, F } = FBX;
+
+if (confirmToken) {
+  screen("confirmEmail");
+  try {
+    const r = (await F.httpsCallable(functions, "publicConfirmNotificationEmail")({ token: confirmToken })).data;
+    $("confirmTitle").textContent = "Correo confirmado";
+    $("confirmText").textContent = `La dirección ${r.email} quedó verificada${r.company ? ` para recibir notificaciones de ${r.company}` : ""}. Las notificaciones solo avisan que hay novedades; el detalle se revisa en el portal privado.`;
+  } catch (err) {
+    $("confirmTitle").textContent = "No se pudo confirmar el correo";
+    $("confirmText").textContent = err?.message && err.code !== "functions/internal" ? err.message : "El enlace no es válido. Pide al administrador de tu empresa que lo reenvíe.";
+  }
+}
 if (FBX.env.stage === "emulator" && $("envTag")) {
   $("envTag").lastChild.textContent = " ENTORNO DE PRUEBAS · EMULADORES LOCALES";
 }
@@ -117,6 +131,8 @@ async function api(name, data = {}, { withCompany = true } = {}) {
 }
 
 function errorText(err) {
+  // Límites específicos de notificaciones: el servidor explica el tope exacto.
+  if (err?.details?.reason === "rate-limited" && /^(Máximo|Se alcanzó)/.test(String(err.message || ""))) return err.message;
   const issues = err?.details?.errors;
   if (Array.isArray(issues) && issues.length) return issues.map(C.issueText).join("\n");
   const pub = err?.details?.issues;
@@ -197,7 +213,7 @@ function fieldInput(f, value = "") {
 }
 
 // ------------------------------------------------------------ navegación
-const TITLES = { theft: "ENCARGOS POR ROBO", imports: "IMPORTACIONES ANTERIORES", documents: "DOCUMENTOS JUDICIALES", legal: "CENTRO LEGAL Y CUMPLIMIENTO", settings: "CONFIGURACIÓN EMPRESARIAL", home: "RESUMEN", vehicles: "VEHÍCULOS CON EMBARGO", review: "PENDIENTES DE REVISIÓN", vehicle: "DETALLE DEL VEHÍCULO", import: "IMPORTAR EXCEL", alerts: "ALERTAS Y DETECCIONES", users: "USUARIOS Y PERMISOS", contract: "CONTRATO Y CUPOS", audit: "HISTORIAL DE ACTIVIDAD" };
+const TITLES = { theft: "ENCARGOS POR ROBO", imports: "IMPORTACIONES ANTERIORES", documents: "DOCUMENTOS JUDICIALES", legal: "CENTRO LEGAL Y CUMPLIMIENTO", settings: "CONFIGURACIÓN EMPRESARIAL", home: "RESUMEN", vehicles: "VEHÍCULOS CON EMBARGO", review: "PENDIENTES DE REVISIÓN", vehicle: "DETALLE DEL VEHÍCULO", import: "IMPORTAR EXCEL", alerts: "ALERTAS Y DETECCIONES", users: "USUARIOS Y PERMISOS", contract: "CONTRATO Y CUPOS", audit: "HISTORIAL DE ACTIVIDAD", notifications: "CONFIGURACIÓN DE NOTIFICACIONES" };
 const LOADERS = {};
 let currentView = "home";
 
@@ -1283,6 +1299,113 @@ LOADERS.documents = async () => {
 };
 
 // ------------------------------------------------------------ configuración
+// ------------------------------------------------------------ notificaciones
+LOADERS.notifications = async () => {
+  const v = $("view-notifications");
+  v.replaceChildren(heading("EMPRESA", "Configuración de notificaciones"), el("p", { class: "muted" }, "Cargando…"));
+  let r;
+  try { r = await api("companyNotifications", { action: "LIST" }); } catch (err) {
+    v.replaceChildren(heading("EMPRESA", "Configuración de notificaciones"), el("p", { class: "message" }, errorText(err)));
+    return;
+  }
+  const reload = () => LOADERS.notifications();
+  const call = async (data, ok) => {
+    const res = await api("companyNotifications", data);
+    if (ok) toast(ok);
+    pendingVerificationLink = res?.verification_url || null;
+    await reload();
+    return res;
+  };
+  const label = Object.fromEntries(r.categories.map((c) => [c.code, c.label]));
+
+  const addBtn = el("button", { class: "primary", type: "button", disabled: r.recipients.length >= r.max_recipients, onclick: () => openAction({
+    eyebrow: "NOTIFICACIONES", title: "Agregar destinatario", submit: "AGREGAR Y ENVIAR CONFIRMACIÓN", reason: false,
+    text: "No necesita ser usuario del portal. Recibirá un correo con un enlace para confirmar que es titular de la dirección; solo después podrá recibir notificaciones.",
+    fields: [
+      { name: "email", label: "Correo electrónico", type: "email", required: true, max: 160 },
+      { name: "name", label: "Nombre del destinatario", required: true, max: 120 },
+      { name: "department", label: "Departamento o área", max: 80 },
+      { name: "is_primary", label: "Correo principal", type: "select", options: [["no", "No"], ["si", "Sí"]] },
+    ],
+    onSubmit: async (val) => {
+      await call({ action: "ADD", email: val.email, name: val.name, department: val.department, is_primary: val.is_primary === "si" }, "Destinatario agregado. Se envió el correo de confirmación.");
+    },
+  }) }, "+ AGREGAR DESTINATARIO");
+
+  const badge = (cond, on, off, toneOn = "on", toneOff = "pending") => pill(cond ? toneOn : toneOff, cond ? on : off);
+  const recipientCard = (x) => {
+    const prefs = el("div", { class: "prefs", hidden: true },
+      el("p", { class: "muted small" }, "Elige qué avisos recibe este destinatario:"),
+      el("div", { class: "pref-grid" }, ...r.categories.map((c) => el("label", { class: "check" },
+        el("input", { type: "checkbox", name: c.code, checked: x.categories[c.code] === true }),
+        el("span", {}, c.label, c.note ? el("small", { class: "muted" }, ` — ${c.note}`) : null)))),
+      el("div", { class: "btn-row" }, el("button", { class: "primary small", type: "button", onclick: async (ev) => {
+        const box = ev.currentTarget.closest(".prefs");
+        const categories = Object.fromEntries([...box.querySelectorAll("input[type=checkbox]")].map((i) => [i.name, i.checked]));
+        try { await call({ action: "UPDATE", recipient_id: x.recipient_id, categories, version: x.version }, "Preferencias guardadas."); } catch (err) { toast(errorText(err), true); }
+      } }, "GUARDAR PREFERENCIAS")));
+    const act = (text, fn, cls = "secondary small") => el("button", { class: cls, type: "button", onclick: async () => { try { await fn(); } catch (err) { toast(errorText(err), true); } } }, text);
+    return el("li", { class: "recipient", dataset: { email: x.email } },
+      el("div", { class: "recipient-head" },
+        el("span", {}, el("b", {}, x.email), el("small", {}, [x.name, x.department].filter(Boolean).join(" · "))),
+        el("span", { class: "btn-row" },
+          x.is_primary ? pill("primary", "Principal") : null,
+          badge(x.verified, "Verificado", "Pendiente de confirmación"),
+          x.suspended ? pill("bad", "Suspendido por SKANO") : badge(x.active, "Activo", "Inactivo", "on", "off"))),
+      x.suspended ? el("p", { class: "legal-note" }, `SKANO suspendió este destinatario: ${x.suspended_reason}`) : null,
+      el("div", { class: "btn-row" },
+        act("PREFERENCIAS", async () => { prefs.hidden = !prefs.hidden; }),
+        act("EDITAR", async () => openAction({
+          eyebrow: "NOTIFICACIONES", title: "Editar destinatario", submit: "GUARDAR", reason: false,
+          text: "Si cambias el correo, deberá confirmarse nuevamente antes de recibir notificaciones.",
+          fields: [
+            { name: "email", label: "Correo electrónico", type: "email", required: true, value: x.email },
+            { name: "name", label: "Nombre del destinatario", required: true, value: x.name },
+            { name: "department", label: "Departamento o área", value: x.department },
+          ],
+          onSubmit: async (val) => {
+            const data = { action: "UPDATE", recipient_id: x.recipient_id, version: x.version, name: val.name, department: val.department };
+            if (String(val.email).trim().toLowerCase() !== x.email) data.email = val.email;
+            await call(data, data.email ? "Datos guardados. Se envió la confirmación al nuevo correo." : "Datos guardados.");
+          },
+        })),
+        x.is_primary ? null : act("HACER PRINCIPAL", () => call({ action: "UPDATE", recipient_id: x.recipient_id, is_primary: true, version: x.version }, "Correo principal actualizado.")),
+        act(x.active ? "DESACTIVAR" : "ACTIVAR", () => call({ action: "UPDATE", recipient_id: x.recipient_id, active: !x.active, version: x.version }, x.active ? "Destinatario desactivado." : "Destinatario activado.")),
+        x.verified ? null : act("REENVIAR CONFIRMACIÓN", () => call({ action: "RESEND_VERIFICATION", recipient_id: x.recipient_id }, "Correo de confirmación reenviado.")),
+        x.verified && x.active && !x.suspended ? act("CORREO DE PRUEBA", () => call({ action: "SEND_TEST", recipient_id: x.recipient_id }, r.service.mode === "email" ? "Correo de prueba enviado (información ficticia)." : "Correo de prueba registrado (modo de prueba: no se envía).")) : null,
+        act("ELIMINAR", async () => openAction({
+          eyebrow: "NOTIFICACIONES", title: "Eliminar destinatario", submit: "ELIMINAR", danger: true, reason: false,
+          text: `Escribe ${x.email} para confirmar. Dejará de recibir notificaciones.`,
+          fields: [{ name: "confirm_email", label: "Correo del destinatario", type: "email", required: true }],
+          onSubmit: async (val) => { await call({ action: "REMOVE", recipient_id: x.recipient_id, confirm_email: val.confirm_email }, "Destinatario eliminado."); },
+        }), "link danger-text")),
+      prefs);
+  };
+
+  const hist = el("table", {},
+    el("thead", {}, el("tr", {}, ...["Fecha", "Tipo", "Categoría", "Destinatario", "Estado"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...(r.history.length ? r.history.map((h) => el("tr", {},
+      td("Fecha", C.formatDateTime(h.at_ms)), td("Tipo", C.NOTIF_KIND_LABEL[h.kind] || h.kind),
+      td("Categoría", label[h.category] || (h.category === "VERIFICACION" ? "Confirmación" : h.category === "PRUEBA" ? "Prueba" : h.category)),
+      td("Destinatario", h.to || "—"), td("Estado", C.NOTIF_STATUS_LABEL[h.status] || h.status)))
+      : [emptyRow(5, "Aún no hay correos registrados.")])));
+
+  v.replaceChildren(
+    heading("EMPRESA", "Configuración de notificaciones", addBtn),
+    r.service.mode === "email" ? null : el("p", { class: "legal-note" }, "Servicio de correo en preparación: por ahora los correos se registran en el historial pero no se envían. SKANO te avisará cuando el envío real esté habilitado."),
+    el("p", { class: "test-note" }, "Las notificaciones de detección están preparadas pero DESACTIVADAS hasta su habilitación legal. Ningún correo incluye patentes, fotografías, ubicaciones ni antecedentes judiciales: solo avisan que hay una novedad y enlazan al portal privado, que exige iniciar sesión."),
+    el("article", { class: "card" },
+      el("div", { class: "card-head" }, el("h2", {}, "Destinatarios"), el("span", { class: "muted small" }, `${r.recipients.length} de ${r.max_recipients}`)),
+      r.recipients.length ? el("ul", { class: "recipient-list" }, ...r.recipients.map(recipientCard))
+        : el("p", { class: "muted" }, "Aún no hay destinatarios. Agrega al menos el correo principal de tu empresa.")),
+    el("article", { class: "card" }, el("h2", {}, "Historial de correos"), el("div", { class: "table-wrap" }, hist)),
+  );
+  if (pendingVerificationLink) {
+    v.insertBefore(el("p", { class: "invite-box" }, "Entorno de pruebas: ", el("a", { href: pendingVerificationLink, "data-verification-link": "1" }, "enlace de confirmación del último destinatario")), v.children[1]);
+  }
+};
+let pendingVerificationLink = null;
+
 LOADERS.settings = () => {
   const c = S.company?.company || {};
   const me = S.company?.me || {};
@@ -1517,6 +1640,7 @@ async function afterLogin(user) {
 }
 
 A.onAuthStateChanged(auth, async (user) => {
+  if (confirmToken) return; // pantalla de confirmación de correo: no inicia sesión
   if (!user) {
     Object.assign(S, { companyId: null, company: null, perms: [], role: null, memberships: [] });
     showLogin();

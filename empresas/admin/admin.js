@@ -5,7 +5,7 @@
 // Nunca se usa innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./admin-core.mjs?v=20261202-1";
+import * as C from "./admin-core.mjs?v=20261203-1";
 import * as LG from "./legal-ui.mjs?v=20261202-1";
 import { createSkanoConfig } from "./admin-skano.mjs?v=20261202-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText } from "../judicial-firebase.mjs?v=20261122-2";
@@ -511,7 +511,7 @@ async function reloadSoft() {
 
 const COMPANY_TABS = [
   ["resumen", "Resumen empresarial"], ["usuarios", "Usuarios y credenciales"], ["contratos", "Contratos y cupos"],
-  ["documentacion", "Documentación"], ["legal", "Centro Legal"], ["historial", "Historial de actividad"],
+  ["documentacion", "Documentación"], ["legal", "Centro Legal"], ["notificaciones", "Notificaciones"], ["historial", "Historial de actividad"],
 ];
 
 function personLine(p) {
@@ -578,6 +578,7 @@ function tabContent(tab, detail) {
   if (tab === "contratos") return [el("div", { class: "detail-grid" }, el("div", { class: "stack" }, contractCard(detail)), el("div", { class: "stack" }, eventsCard(detail)))];
   if (tab === "documentacion") return [el("div", { class: "stack" }, portfolioCard(c))];
   if (tab === "legal") return [legalCard(c)];
+  if (tab === "notificaciones") return [notificationsCard(c)];
   if (tab === "historial") return [el("div", { class: "detail-grid" }, el("div", { class: "stack" }, activityCard(detail)), el("div", { class: "stack" }, eventsCard(detail)))];
   return [el("div", { class: "detail-grid" }, el("div", { class: "stack" }, companySummaryCard(detail)), el("div", { class: "stack" }, overviewCard(detail)))];
 }
@@ -606,6 +607,80 @@ function renderCompany(detail) {
     currentHint ? el("p", { class: "invite-box" }, currentHint) : null,
     el("div", { class: "tab-panel", role: "tabpanel" }, ...tabContent(currentTab, detail)),
   );
+}
+
+const NOTIF_STATUS = { SIMULADO: "Simulado (no enviado)", EN_COLA: "En cola", ENVIADO: "Enviado", ERROR: "Error de envío", BLOQUEADO: "Bloqueado", OMITIDO: "Omitido" };
+const NOTIF_KIND = { VERIFICACION: "Confirmación de correo", PRUEBA: "Correo de prueba", EVENTO: "Notificación", DETECCION: "Detección (bloqueada)" };
+
+function notificationsCard(c) {
+  const box = el("div", { class: "stack" }, el("article", { class: "card" }, el("h2", {}, "Notificaciones"), el("p", { class: "muted" }, "Cargando…")));
+  Promise.all([
+    api("adminNotifications", { action: "GET", company_id: c.company_id }),
+    api("adminNotifications", { action: "SERVICE_STATUS" }),
+  ]).then(([g, svc]) => {
+    const label = Object.fromEntries(g.categories.map((k) => [k.code, k.label]));
+    const cat = (code) => label[code] || ({ VERIFICACION: "Confirmación", PRUEBA: "Prueba" }[code] || code);
+    const act = (x, suspend) => openAction({
+      eyebrow: "NOTIFICACIONES", title: `${suspend ? "Suspender" : "Reactivar"} destinatario`, submit: suspend ? "SUSPENDER" : "REACTIVAR", danger: suspend,
+      text: `${x.email}. ${suspend ? "Dejará de recibir notificaciones aunque la empresa lo tenga activo." : "Volverá a recibir notificaciones si está verificado y activo."}`,
+      onSubmit: async (v) => {
+        await api("adminNotifications", { action: suspend ? "SUSPEND" : "REACTIVATE", company_id: c.company_id, recipient_id: x.recipient_id, reason: v.reason });
+        toast(suspend ? "Destinatario suspendido." : "Destinatario reactivado.");
+        switchTab("notificaciones");
+      },
+    });
+    const notice = () => openAction({
+      eyebrow: "AVISO ADMINISTRATIVO", title: `Aviso a ${c.trade_name}`, submit: "ENVIAR AVISO", reason: "none",
+      text: "Llega a los destinatarios verificados que aceptan «Avisos administrativos de SKANO». No incluyas datos de vehículos, causas ni personas. Máximo 5 avisos por empresa al día.",
+      fields: [{ name: "title", label: "Asunto*" }, { name: "body", label: "Mensaje*" }],
+      onSubmit: async (v) => {
+        const r = await api("adminNotifications", { action: "SEND_NOTICE", company_id: c.company_id, title: v.title, body: v.body });
+        toast(`Aviso registrado para ${r.sent} destinatario(s).`);
+        switchTab("notificaciones");
+      },
+    });
+    const yes = (b) => (b ? "Sí" : "No");
+    put(box,
+      el("article", { class: "card" },
+        el("div", { class: "card-head" }, el("h2", {}, "Estado del servicio de correo"),
+          el("span", { class: `pill ${svc.mode === "email" ? "on" : "pending"}` }, svc.mode === "email" ? "Envío real (Trigger Email)" : "Simulación: no se envían correos")),
+        el("dl", { class: "facts" },
+          el("div", {}, el("dt", {}, "ÚLTIMAS 24 H (TODAS LAS EMPRESAS)"), el("dd", {}, Object.entries(svc.last_24h).map(([k, n]) => `${NOTIF_STATUS[k] || k}: ${n}`).join(" · ") || "Sin movimiento")),
+          el("div", {}, el("dt", {}, "DESTINATARIOS (PLATAFORMA)"), el("dd", {}, `${svc.recipients.total} · verificados ${svc.recipients.verified} · suspendidos ${svc.recipients.suspended}`)),
+          el("div", {}, el("dt", {}, "NOTIFICACIONES DE DETECCIÓN"), el("dd", {}, "Bloqueadas · habilitación legal pendiente"))),
+        svc.missing_for_real_mail.length ? el("p", { class: "legal-note" }, `Para enviar correos reales falta: ${svc.missing_for_real_mail.join("; ")}.`) : null),
+      el("article", { class: "card" },
+        el("div", { class: "card-head" }, el("h2", {}, "Destinatarios de la empresa"),
+          el("button", { class: "secondary small", type: "button", onclick: notice }, "ENVIAR AVISO ADMINISTRATIVO")),
+        el("div", { class: "table-wrap" }, el("table", {},
+          el("thead", {}, el("tr", {}, ...["Correo", "Nombre / área", "Principal", "Verificado", "Activo", "Suspendido", "Categorías", ""].map((h) => el("th", {}, h)))),
+          el("tbody", {}, ...(g.recipients.length ? g.recipients.map((x) => el("tr", {},
+            el("td", { "data-label": "Correo" }, x.email),
+            el("td", { "data-label": "Nombre" }, [x.name, x.department].filter(Boolean).join(" · ")),
+            el("td", { "data-label": "Principal" }, yes(x.is_primary)),
+            el("td", { "data-label": "Verificado" }, x.verified ? `Sí · ${C.formatDate(x.verified_at_ms)}` : "Pendiente"),
+            el("td", { "data-label": "Activo" }, yes(x.active)),
+            el("td", { "data-label": "Suspendido" }, x.suspended ? `Sí · ${x.suspended_reason}` : "No"),
+            el("td", { "data-label": "Categorías" }, String(Object.values(x.categories).filter(Boolean).length)),
+            el("td", {}, el("button", { class: x.suspended ? "secondary small" : "danger small", type: "button", onclick: () => act(x, !x.suspended) }, x.suspended ? "REACTIVAR" : "SUSPENDER"))))
+            : [el("tr", {}, el("td", { colspan: 8, class: "empty" }, "La empresa aún no registra destinatarios."))]))))),
+      el("div", { class: "detail-grid" },
+        el("article", { class: "card" }, el("h2", {}, "Historial de notificaciones"),
+          el("ul", { class: "timeline" }, ...(g.history.length ? g.history.slice(0, 40).map((h) => el("li", {},
+            el("b", {}, `${NOTIF_KIND[h.kind] || h.kind} · ${cat(h.category)}`),
+            el("span", {}, `${C.formatDateTime(h.at_ms)} · ${h.to || "—"} · ${NOTIF_STATUS[h.status] || h.status}${h.reason ? ` · ${h.reason}` : ""}${h.error ? ` · ${h.error}` : ""}`)))
+            : [el("li", {}, el("span", {}, "Sin notificaciones."))]))),
+        el("div", { class: "stack" },
+          el("article", { class: "card" }, el("h2", {}, "Errores de envío"),
+            g.errors.length ? el("ul", { class: "timeline" }, ...g.errors.map((h) => el("li", {}, el("b", {}, cat(h.category)), el("span", {}, `${C.formatDateTime(h.at_ms)} · ${h.to || "—"} · ${h.error}`))))
+              : el("p", { class: "muted small" }, "Sin errores registrados.")),
+          el("article", { class: "card" }, el("h2", {}, "Cambios en la configuración"),
+            el("ul", { class: "timeline" }, ...(g.changes.length ? g.changes.slice(0, 30).map((a) => el("li", {}, el("b", {}, C.auditLabel(a.action)),
+              el("span", {}, `${C.formatDateTime(a.at_ms)} · ${C.ROLE_LABEL[a.actor_role] || a.actor_role}${a.reason ? ` · ${a.reason}` : ""}`)))
+              : [el("li", {}, el("span", {}, "Sin cambios."))]))))),
+    );
+  }).catch((err) => put(box, el("article", { class: "card" }, el("h2", {}, "Notificaciones"), el("p", { class: "message" }, C.errorMessage(err)))));
+  return box;
 }
 
 function editCompany(c) {

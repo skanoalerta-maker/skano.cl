@@ -27,6 +27,7 @@ export const MENU = Object.freeze([
   { view: "alerts", label: "Alertas y detecciones", icon: "◬", perm: "alerts.read" },
   { view: "users", label: "Usuarios y permisos", icon: "◍", perm: "members.read" },
   { view: "audit", label: "Historial de actividad", icon: "≡", perm: "audit.read" },
+  { view: "notifications", label: "Configuración de notificaciones", icon: "✉", perm: "notifications.manage" },
   { view: "settings", label: "Configuración empresarial", icon: "⚙", perm: "company.read" },
 ]);
 
@@ -236,6 +237,15 @@ const AUDIT_EXTRA = Object.freeze({
   IMPORT_VALIDATED: "Excel validado",
   IMPORT_ROW_FIXED: "Fila corregida",
   IMPORT_COMMITTED: "Importación confirmada",
+  NOTIF_RECIPIENT_ADDED: "Destinatario de notificaciones agregado",
+  NOTIF_RECIPIENT_UPDATED: "Destinatario de notificaciones modificado",
+  NOTIF_RECIPIENT_REMOVED: "Destinatario de notificaciones eliminado",
+  NOTIF_RECIPIENT_VERIFIED: "Correo de notificaciones confirmado",
+  NOTIF_VERIFICATION_SENT: "Confirmación de correo reenviada",
+  NOTIF_TEST_SENT: "Correo de prueba enviado",
+  NOTIF_RECIPIENT_SUSPENDED: "Destinatario suspendido por SKANO",
+  NOTIF_RECIPIENT_REACTIVATED: "Destinatario reactivado por SKANO",
+  NOTIF_NOTICE_SENT: "Aviso administrativo de SKANO",
 });
 
 export function auditLabel(action) {
@@ -245,6 +255,15 @@ export function auditLabel(action) {
 // ------------------------------------------------------------ invitación
 
 /** Extrae el token de '#/invitacion/<token>' o '#t=<token>'. */
+/** Token de confirmación de correo de notificaciones (#/confirmar-correo/<token>). */
+export function parseConfirmHash(hash) {
+  const m = String(hash || "").match(/^#\/confirmar-correo\/([A-Za-z0-9_-]{40,60})$/);
+  return m ? m[1] : null;
+}
+
+export const NOTIF_STATUS_LABEL = Object.freeze({ SIMULADO: "Simulado (no enviado)", EN_COLA: "En cola", ENVIADO: "Enviado", ERROR: "Error de envío", BLOQUEADO: "Bloqueado", OMITIDO: "Omitido" });
+export const NOTIF_KIND_LABEL = Object.freeze({ VERIFICACION: "Confirmación de correo", PRUEBA: "Correo de prueba", EVENTO: "Notificación", DETECCION: "Detección (bloqueada)" });
+
 export function parseInviteHash(hash) {
   const h = String(hash || "");
   const m = h.match(/^#\/invitacion\/([A-Za-z0-9_-]{40,60})$/) || h.match(/^#t=([A-Za-z0-9_-]{40,60})$/);
