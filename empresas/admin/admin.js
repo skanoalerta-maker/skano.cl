@@ -8,6 +8,7 @@
 import * as C from "./admin-core.mjs?v=20261203-1";
 import * as LG from "./legal-ui.mjs?v=20261202-1";
 import { createSkanoConfig } from "./admin-skano.mjs?v=20261202-1";
+import { createMailService } from "./admin-mail.mjs?v=20261203-2";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText } from "../judicial-firebase.mjs?v=20261122-2";
 
 const $ = (id) => document.getElementById(id);
@@ -183,8 +184,9 @@ $("actionForm").addEventListener("submit", (ev) => {
 // ------------------------------------------------------------ navegación
 
 const SK = createSkanoConfig({ el, api, toast, C, LG, openAction, $ });
+const MAIL = createMailService({ el, api, toast, C, openAction, $, put });
 
-const TITLES = { overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO", skano: "CONFIGURACIÓN DE SKANO" };
+const TITLES = { overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO", skano: "CONFIGURACIÓN DE SKANO", mail: "SERVICIO DE CORREO" };
 
 function navigate(view) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
@@ -196,6 +198,7 @@ function navigate(view) {
   if (view === "audit") loadAudit();
   if (view === "legal") loadLegalCenter();
   if (view === "skano") SK.load();
+  if (view === "mail") MAIL.load();
 }
 
 document.querySelectorAll(".nav-item").forEach((n) => n.addEventListener("click", () => navigate(n.dataset.view)));
@@ -643,12 +646,13 @@ function notificationsCard(c) {
     put(box,
       el("article", { class: "card" },
         el("div", { class: "card-head" }, el("h2", {}, "Estado del servicio de correo"),
-          el("span", { class: `pill ${svc.mode === "email" ? "on" : "pending"}` }, svc.mode === "email" ? "Envío real (Trigger Email)" : "Simulación: no se envían correos")),
+          el("span", { class: `pill ${svc.mode === "cpaas" ? "on" : "pending"}` }, svc.mode === "cpaas" ? "Envío real (Zoho CPaaS)" : "Simulación: no se envían correos")),
         el("dl", { class: "facts" },
           el("div", {}, el("dt", {}, "ÚLTIMAS 24 H (TODAS LAS EMPRESAS)"), el("dd", {}, Object.entries(svc.last_24h).map(([k, n]) => `${NOTIF_STATUS[k] || k}: ${n}`).join(" · ") || "Sin movimiento")),
           el("div", {}, el("dt", {}, "DESTINATARIOS (PLATAFORMA)"), el("dd", {}, `${svc.recipients.total} · verificados ${svc.recipients.verified} · suspendidos ${svc.recipients.suspended}`)),
           el("div", {}, el("dt", {}, "NOTIFICACIONES DE DETECCIÓN"), el("dd", {}, "Bloqueadas · habilitación legal pendiente"))),
-        svc.missing_for_real_mail.length ? el("p", { class: "legal-note" }, `Para enviar correos reales falta: ${svc.missing_for_real_mail.join("; ")}.`) : null),
+        svc.missing_for_real_mail.length ? el("p", { class: "legal-note" }, `Para enviar correos reales falta: ${svc.missing_for_real_mail.join("; ")}.`) : null,
+        el("div", { class: "btn-row" }, el("button", { class: "secondary small", type: "button", onclick: () => navigate("mail") }, "ABRIR SERVICIO DE CORREO"))),
       el("article", { class: "card" },
         el("div", { class: "card-head" }, el("h2", {}, "Destinatarios de la empresa"),
           el("button", { class: "secondary small", type: "button", onclick: notice }, "ENVIAR AVISO ADMINISTRATIVO")),

@@ -1372,7 +1372,7 @@ LOADERS.notifications = async () => {
         x.is_primary ? null : act("HACER PRINCIPAL", () => call({ action: "UPDATE", recipient_id: x.recipient_id, is_primary: true, version: x.version }, "Correo principal actualizado.")),
         act(x.active ? "DESACTIVAR" : "ACTIVAR", () => call({ action: "UPDATE", recipient_id: x.recipient_id, active: !x.active, version: x.version }, x.active ? "Destinatario desactivado." : "Destinatario activado.")),
         x.verified ? null : act("REENVIAR CONFIRMACIÓN", () => call({ action: "RESEND_VERIFICATION", recipient_id: x.recipient_id }, "Correo de confirmación reenviado.")),
-        x.verified && x.active && !x.suspended ? act("CORREO DE PRUEBA", () => call({ action: "SEND_TEST", recipient_id: x.recipient_id }, r.service.mode === "email" ? "Correo de prueba enviado (información ficticia)." : "Correo de prueba registrado (modo de prueba: no se envía).")) : null,
+        x.verified && x.active && !x.suspended ? act("CORREO DE PRUEBA", () => call({ action: "SEND_TEST", recipient_id: x.recipient_id }, r.service.mode === "cpaas" ? "Correo de prueba enviado (información ficticia)." : "Correo de prueba registrado (modo de prueba: no se envía).")) : null,
         act("ELIMINAR", async () => openAction({
           eyebrow: "NOTIFICACIONES", title: "Eliminar destinatario", submit: "ELIMINAR", danger: true, reason: false,
           text: `Escribe ${x.email} para confirmar. Dejará de recibir notificaciones.`,
@@ -1392,7 +1392,7 @@ LOADERS.notifications = async () => {
 
   v.replaceChildren(
     heading("EMPRESA", "Configuración de notificaciones", addBtn),
-    r.service.mode === "email" ? null : el("p", { class: "legal-note" }, "Servicio de correo en preparación: por ahora los correos se registran en el historial pero no se envían. SKANO te avisará cuando el envío real esté habilitado."),
+    r.service.mode === "cpaas" ? null : el("p", { class: "legal-note" }, "Servicio de correo en preparación: por ahora los correos se registran en el historial pero no se envían. SKANO te avisará cuando el envío real esté habilitado."),
     el("p", { class: "test-note" }, "Las notificaciones de detección están preparadas pero DESACTIVADAS hasta su habilitación legal. Ningún correo incluye patentes, fotografías, ubicaciones ni antecedentes judiciales: solo avisan que hay una novedad y enlazan al portal privado, que exige iniciar sesión."),
     el("article", { class: "card" },
       el("div", { class: "card-head" }, el("h2", {}, "Destinatarios"), el("span", { class: "muted small" }, `${r.recipients.length} de ${r.max_recipients}`)),
