@@ -9,7 +9,7 @@ R() { echo; echo "== $*"; }
 R "1. Dependencias del código nuevo"
 (cd nuevo/functions_judicial && npm ci --no-audit --no-fund >/dev/null 2>&1 && echo "npm ci OK") || echo "FAIL npm ci"
 R "2. Pruebas unitarias del código nuevo"
-(cd nuevo/functions_judicial && node --test test/*.test.js 2>&1 | grep -E "^# (pass|fail)")
+(cd nuevo/functions_judicial && node --test --test-reporter=tap test/*.test.js 2>&1 | grep -E "^# (pass|fail)")
 R "3. Plan de Hosting (debe decir INESPERADOS 0)"
 python3 hosting_documentos.py plan | grep -E "CAMBIOS|INESPERADOS|PLAN_OK|DETENIDO"
 R "4. Secreto y Zoho CPaaS"
