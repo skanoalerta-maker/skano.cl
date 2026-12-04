@@ -5,7 +5,7 @@
 // Nunca se usa innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./admin-core.mjs?v=20261203-1";
+import * as C from "./admin-core.mjs?v=20261204-1";
 import * as LG from "./legal-ui.mjs?v=20261202-1";
 import { createSkanoConfig } from "./admin-skano.mjs?v=20261202-1";
 import { createMailService } from "./admin-mail.mjs?v=20261203-2";

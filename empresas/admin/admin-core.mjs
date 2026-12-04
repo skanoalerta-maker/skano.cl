@@ -91,6 +91,8 @@ const AUDIT_LABEL = Object.freeze({
   DOC_TEMPLATE_SAVED: "Nueva versión de plantilla guardada",
   DOC_TEMPLATE_APPROVED: "Aprobación legal de plantilla registrada",
   NOTIF_RECIPIENT_ADDED: "Destinatario de notificaciones agregado",
+  MAIL_SERVICE_TEST: "Correo de prueba del servicio",
+  MAIL_RETRIED: "Reintento de envío de correo",
   NOTIF_RECIPIENT_UPDATED: "Destinatario de notificaciones modificado",
   NOTIF_RECIPIENT_REMOVED: "Destinatario de notificaciones eliminado",
   NOTIF_RECIPIENT_VERIFIED: "Correo de notificaciones confirmado",
