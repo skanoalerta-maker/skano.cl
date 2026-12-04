@@ -255,6 +255,7 @@ const ERROR_TEXT = Object.freeze({
 });
 
 /** Mensaje legible para errores de httpsCallable. */
+export const APP_CHECK_TEXT = "No pudimos verificar este navegador. Recarga la página o intenta desde otro navegador.";
 export const CONNECTIVITY_TEXT = "No se pudo contactar al servidor de SKANO. Revisa tu conexión e intenta nuevamente.";
 
 export function isConnectivityError(err) {
@@ -267,6 +268,8 @@ export function errorMessage(err) {
   if (isConnectivityError(err)) return CONNECTIVITY_TEXT;
   const reason = err?.details?.reason;
   if (reason && ERROR_TEXT[reason]) return ERROR_TEXT[reason];
+  // Sin motivo del servidor: la llamada no traía un comprobante válido de App Check.
+  if (String(err?.code || "") === "functions/unauthenticated" && !reason) return APP_CHECK_TEXT;
   if (err?.message && !/^internal$/i.test(err.message)) return String(err.message).replace(/^FirebaseError:\s*/, "");
   return ERROR_TEXT.internal;
 }

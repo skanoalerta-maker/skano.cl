@@ -5,11 +5,11 @@
 // Nunca se usa innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./admin-core.mjs?v=20261204-1";
+import * as C from "./admin-core.mjs?v=20261204-2";
 import * as LG from "./legal-ui.mjs?v=20261202-1";
 import { createSkanoConfig } from "./admin-skano.mjs?v=20261202-1";
 import { createMailService } from "./admin-mail.mjs?v=20261203-2";
-import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText } from "../judicial-firebase.mjs?v=20261122-2";
+import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText, ensureAppCheck } from "../judicial-firebase.mjs?v=20261204-2";
 
 const $ = (id) => document.getElementById(id);
 const SCREENS = ["envBlocked", "loading", "login", "app"];
@@ -73,12 +73,15 @@ function toast(text, isError = false) {
   toastTimer = setTimeout(() => { t.hidden = true; }, 5200);
 }
 
-async function api(name, data = {}) {
+async function api(name, data = {}, retried = false) {
   try {
     const res = await httpsCallable(functions, name)(data);
     return res.data;
   } catch (err) {
     const reason = err?.details?.reason;
+    if (!retried && err?.code === "functions/unauthenticated" && !reason && auth.currentUser && await ensureAppCheck(FBX, { force: true })) {
+      return api(name, data, true);
+    }
     if (reason === "mfa-required") {
       const text = await handleMfaRequired(FBX);
       $("loginMessage").textContent = text;
@@ -1269,6 +1272,7 @@ onAuthStateChanged(auth, async (user) => {
       $("loginMessage").textContent = "Debes verificar tu correo. Te enviamos un enlace de verificación.";
       return;
     }
+    await ensureAppCheck(FBX);
     const me = await api("meListMemberships");
     if (!me.is_platform_admin) {
       await signOut(auth);

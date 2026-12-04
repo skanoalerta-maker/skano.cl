@@ -9,9 +9,9 @@
 // - Sin innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./portal-core.mjs?v=20261203-1";
+import * as C from "./portal-core.mjs?v=20261204-2";
 import * as LG from "../admin/legal-ui.mjs?v=20261202-1";
-import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText } from "../judicial-firebase.mjs?v=20261122-2";
+import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText, ensureAppCheck } from "../judicial-firebase.mjs?v=20261204-2";
 
 /** Condiciones comerciales en una línea (valores calculados por el servidor). */
 function commercialLine(k) {
@@ -106,12 +106,17 @@ function toast(text, isError = false) {
 
 const S = { companyId: null, company: null, perms: [], role: null, memberships: [] };
 
-async function api(name, data = {}, { withCompany = true } = {}) {
+async function api(name, data = {}, { withCompany = true } = {}, retried = false) {
   try {
     const payload = withCompany ? { company_id: S.companyId, ...data } : data;
     return (await F.httpsCallable(functions, name)(payload)).data;
   } catch (err) {
     const reason = err?.details?.reason;
+    // Comprobante de App Check ausente o vencido: se renueva y se reintenta una vez
+    // antes de cerrar la sesión (evita tener que ingresar la clave dos veces).
+    if (!retried && err?.code === "functions/unauthenticated" && !reason && auth.currentUser && await ensureAppCheck(FBX, { force: true })) {
+      return api(name, data, { withCompany }, true);
+    }
     if (reason === "mfa-required") {
       loginNotice = await handleMfaRequired(FBX);
       $("loginMessage").textContent = loginNotice;
@@ -1627,6 +1632,7 @@ async function afterLogin(user) {
       }
       clearInvite();
     }
+    await ensureAppCheck(FBX);
     const me = await api("meListMemberships", {}, { withCompany: false });
     S.memberships = me.memberships;
     S.isPlatform = me.is_platform_admin;

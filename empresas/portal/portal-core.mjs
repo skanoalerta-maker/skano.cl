@@ -9,8 +9,8 @@ export {
   quotaPercent, quotaLevel, errorMessage, ROLE_LABEL, CONTRACT_STATE_LABEL, auditLabel as adminAuditLabel,
   localizeInviteUrl, DOC_STATUS_LABEL, docPillClass, FILE_KIND_LABEL, FILE_STATUS_LABEL, PERIOD_LABEL,
   formatMoney, formatBytes, shortHash, commercialStatus, environmentLabel, contractEventLabel,
-} from "../admin/admin-core.mjs?v=20261123-1";
-import { auditLabel as baseAuditLabel } from "../admin/admin-core.mjs?v=20261123-1";
+} from "../admin/admin-core.mjs?v=20261204-2";
+import { auditLabel as baseAuditLabel } from "../admin/admin-core.mjs?v=20261204-2";
 
 // ------------------------------------------------------------ menú
 

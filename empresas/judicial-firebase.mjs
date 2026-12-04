@@ -36,10 +36,12 @@ export async function bootFirebase(appName) {
   const config = { apiKey: env.apiKey, authDomain: env.authDomain, projectId: env.projectId };
   if (env.appId) config.appId = env.appId;
   const app = initializeApp(config, appName);
+  let AC = null;
+  let appCheck = null;
   if (env.stage !== "emulator") {
     // App Check antes de cualquier llamada: el backend lo exige en producción.
-    const AC = await import(`${FB}/firebase-app-check.js`);
-    AC.initializeAppCheck(app, { provider: new AC.ReCaptchaEnterpriseProvider(env.appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+    AC = await import(`${FB}/firebase-app-check.js`);
+    appCheck = AC.initializeAppCheck(app, { provider: new AC.ReCaptchaEnterpriseProvider(env.appCheckSiteKey), isTokenAutoRefreshEnabled: true });
   }
   const auth = A.getAuth(app);
   if (env.stage === "emulator") A.connectAuthEmulator(auth, env.authEmulatorUrl, { disableWarnings: true });
@@ -47,7 +49,24 @@ export async function bootFirebase(appName) {
   auth.languageCode = "es";
   const functions = F.getFunctions(app, env.region);
   if (env.stage === "emulator") F.connectFunctionsEmulator(functions, env.functionsHost, env.functionsPort);
-  return { env, app, auth, functions, A, F };
+  return { env, app, auth, functions, A, F, AC, appCheck };
+}
+
+/**
+ * Obtiene (o renueva) el comprobante de App Check con reintentos breves. La
+ * primera verificación de reCAPTCHA de una pestaña a veces falla; sin esto el
+ * usuario debía ingresar su clave dos veces. Devuelve true si hay comprobante.
+ */
+export async function ensureAppCheck(fb, { force = false, attempts = 3 } = {}) {
+  if (!fb?.AC || !fb?.appCheck) return true; // emulador
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const r = await fb.AC.getToken(fb.appCheck, force || i > 0);
+      if (r?.token) return true;
+    } catch (_) { /* reintento */ }
+    await new Promise((ok) => setTimeout(ok, 700 * (i + 1)));
+  }
+  return false;
 }
 
 // ------------------------------------------------------------ diálogo de código
