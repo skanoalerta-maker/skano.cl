@@ -1,0 +1,20 @@
+{
+ "nuevo": {
+  "admin/admin-core.mjs": "51bdd2ff713c79778f57974a4fb29caa31c9b0667b428f48e40e9c101e975c16",
+  "admin/admin.js": "e661c0481eb0eeccb8bd025151001ce571b5bdde5bdba84526a73c5182611fa5",
+  "admin/index.html": "db6fa0fff1d5a5d6278c20e7f2db9fdeaa6c4aea3c7ff2815d48e76c761affbb",
+  "judicial-firebase.mjs": "809c12c056ea92349cd9597df1de9b781f415ca87047f0a6c7d5e9592bc4c165",
+  "portal/index.html": "f3311cbf19d19635c50b0cf6ed2e9e816e1bf7811fa8fd27be70996bee3c24e3",
+  "portal/portal-core.mjs": "ac0151a2f8f3c005964138305089713a5bd85b6f5adb93f97a2f2b918f01b16f",
+  "portal/portal.js": "0598004e303b85f820c806ed79cfcbb64141604e60fdc3f5ed91b414e40cb5c9"
+ },
+ "anterior": {
+  "admin/admin-core.mjs": "e050d4feff0722029f84089521c3a718e33c6302268d77db87c5a94ffb63ec5c",
+  "admin/admin.js": "9b3f8b3349d9e195cc06bf7e1d002b2544672eb1cec01e8abd6ee14cf25aa781",
+  "admin/index.html": "c365e00323ede253fb7341543da600f9099b37cb80de5115be9ec9356b54ae43",
+  "judicial-firebase.mjs": "af7c981344d57ff6ec3f0b48d67f68bbc040689784c44231171bac000c976644",
+  "portal/index.html": "60f95d9119d2753ea891a6a86e77553baaa1ae1eb25a663b8063450ff20edf65",
+  "portal/portal-core.mjs": "9674661271c2134413a2a18361f5cdb9524873f0c4f0ff372f50242d343b37bd",
+  "portal/portal.js": "2087dda4eb980f85f45bcbfc74cf9b9bb69f4f3379ac424a2a5a044ba128997b"
+ }
+}
