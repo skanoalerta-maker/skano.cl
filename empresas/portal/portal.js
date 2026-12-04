@@ -1390,7 +1390,7 @@ LOADERS.notifications = async () => {
       td("Destinatario", h.to || "—"), td("Estado", C.NOTIF_STATUS_LABEL[h.status] || h.status)))
       : [emptyRow(5, "Aún no hay correos registrados.")])));
 
-  v.replaceChildren(
+  v.replaceChildren(...[
     heading("EMPRESA", "Configuración de notificaciones", addBtn),
     r.service.mode === "cpaas" ? null : el("p", { class: "legal-note" }, "Servicio de correo en preparación: por ahora los correos se registran en el historial pero no se envían. SKANO te avisará cuando el envío real esté habilitado."),
     el("p", { class: "test-note" }, "Las notificaciones de detección están preparadas pero DESACTIVADAS hasta su habilitación legal. Ningún correo incluye patentes, fotografías, ubicaciones ni antecedentes judiciales: solo avisan que hay una novedad y enlazan al portal privado, que exige iniciar sesión."),
@@ -1399,7 +1399,7 @@ LOADERS.notifications = async () => {
       r.recipients.length ? el("ul", { class: "recipient-list" }, ...r.recipients.map(recipientCard))
         : el("p", { class: "muted" }, "Aún no hay destinatarios. Agrega al menos el correo principal de tu empresa.")),
     el("article", { class: "card" }, el("h2", {}, "Historial de correos"), el("div", { class: "table-wrap" }, hist)),
-  );
+  ].filter(Boolean));
   if (pendingVerificationLink) {
     v.insertBefore(el("p", { class: "invite-box" }, "Entorno de pruebas: ", el("a", { href: pendingVerificationLink, "data-verification-link": "1" }, "enlace de confirmación del último destinatario")), v.children[1]);
   }
