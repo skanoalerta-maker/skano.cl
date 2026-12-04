@@ -4,9 +4,10 @@
 # Pide la clave del paquete sin mostrarla. No despliega nada.
 set -euo pipefail
 WANT=${1:?indica el sha256 esperado}
+REF=${2:-deploy/judicial-documentos}
 D=~/skano_paquete
 rm -rf "$D" && mkdir -p "$D" && cd "$D"
-curl -fsSLo paquete.enc "https://raw.githubusercontent.com/skanoalerta-maker/skano.cl/deploy/judicial-documentos/paquete.enc"
+curl -fsSLo paquete.enc "https://raw.githubusercontent.com/skanoalerta-maker/skano.cl/$REF/paquete.enc"
 GOT=$(sha256sum paquete.enc | cut -d' ' -f1)
 [ "$GOT" = "$WANT" ] || { echo "DETENIDO: el paquete no coincide ($GOT)"; exit 1; }
 read -rs -p "Clave del paquete: " K; echo
