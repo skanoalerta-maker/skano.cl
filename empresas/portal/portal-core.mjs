@@ -105,7 +105,10 @@ export const MEASURE_OPTIONS = Object.freeze([
   ["ORDEN_INCAUTACION", "Orden judicial de incautación / retiro"],
   ["OTRA", "Otra medida judicial"],
 ]);
-export const MEASURE_LABEL = Object.freeze(Object.fromEntries(MEASURE_OPTIONS));
+// Registro de prueba del piloto técnico: solo se ofrece si el backend informa
+// piloto activo para la empresa (nunca en producción).
+export const PILOT_MEASURE = Object.freeze(["PILOTO_TECNICO", "Piloto técnico — sin embargo real"]);
+export const MEASURE_LABEL = Object.freeze(Object.fromEntries([...MEASURE_OPTIONS, PILOT_MEASURE]));
 
 export const MEASURE_STATUS_OPTIONS = Object.freeze([
   ["VIGENTE", "Vigente"], ["EN_VERIFICACION", "En verificación"], ["ALZADA", "Alzada"], ["CADUCADA", "Caducada"],
@@ -179,7 +182,9 @@ export function diffValues(original, values) {
 /** Validación rápida en cliente (el backend vuelve a validar todo). */
 export function quickValidate(values) {
   const errors = [];
+  const pilot = values?.measure_type === "PILOTO_TECNICO";
   for (const f of ALL_FIELDS) {
+    if (pilot && (f.name === "court" || f.name === "case_role")) continue; // no hay causa: lo completa el backend
     if (f.required && !String(values?.[f.name] ?? "").trim()) errors.push(`${f.label}: requerido.`);
   }
   if (values?.measure_type === "OTRA" && String(values?.measure_other_description || "").trim().length < 5) {

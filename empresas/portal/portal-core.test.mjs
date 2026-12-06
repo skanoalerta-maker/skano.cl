@@ -87,3 +87,10 @@ test("enlace de correo de detección", async () => {
   assert.equal(parseDetectionHash("#deteccion=<script>"), null);
   assert.equal(parseDetectionHash("#t=abc"), null);
 });
+
+test("piloto técnico: sin tribunal ni causa obligatorios", () => {
+  const base = { ppu: "SKTR26", measure_type: "PILOTO_TECNICO" };
+  assert.deepEqual(C.quickValidate(base), []);
+  assert.equal(C.MEASURE_LABEL.PILOTO_TECNICO, "Piloto técnico — sin embargo real");
+  assert.ok(C.quickValidate({ ppu: "SKTR26", measure_type: "EMBARGO" }).some((e) => e.startsWith("Tribunal")));
+});

@@ -9,7 +9,7 @@
 // - Sin innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./portal-core.mjs?v=20261206-1";
+import * as C from "./portal-core.mjs?v=20261206-2";
 import * as LG from "../admin/legal-ui.mjs?v=20261202-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText, ensureAppCheck } from "../judicial-firebase.mjs?v=20261204-2";
 
@@ -435,6 +435,12 @@ function openVehicleForm(existing = null) {
   form.querySelector("[data-fields]").replaceChildren(...C.FIELD_SECTIONS.map((sec) => el("fieldset", { class: "form-section" },
     el("legend", {}, sec.title.toUpperCase()),
     el("div", { class: "form-grid three" }, ...sec.fields.map((f) => fieldInput(f, values[f.name] ?? ""))))));
+  // Piloto técnico: opción solo para empresas de prueba con el piloto activo.
+  const sel = form.elements.measure_type;
+  if (sel && (S.company?.ppu_pilot?.synthetic_enabled || values.measure_type === "PILOTO_TECNICO")) {
+    sel.append(el("option", { value: C.PILOT_MEASURE[0] }, C.PILOT_MEASURE[1]));
+    if (values.measure_type === "PILOTO_TECNICO") sel.value = "PILOTO_TECNICO";
+  }
   syncShowIf(form);
   $("vehicleDialog").showModal();
 }
@@ -444,6 +450,15 @@ function syncShowIf(form) {
     const cond = JSON.parse(lab.dataset.showIf);
     lab.hidden = !Object.entries(cond).every(([k, v]) => form.elements[k]?.value === v);
   });
+  // Piloto técnico: no hay tribunal ni causa; se rotula como prueba.
+  const pilot = form.elements.measure_type?.value === "PILOTO_TECNICO";
+  for (const n of ["court", "case_role"]) { const lab = form.elements[n]?.closest("label"); if (lab) lab.hidden = pilot; }
+  let note = form.querySelector("[data-pilot-note]");
+  if (pilot && !note) {
+    const proj = S.company?.ppu_pilot?.project_id;
+    note = el("p", { class: "test-note", "data-pilot-note": "1" }, `PILOTO TÉCNICO — SIN EMBARGO REAL: registro de prueba para verificar la integración. No es una medida judicial y no requiere tribunal, causa ni documento acreditativo.${proj ? ` Se guardará en el proyecto Firebase «${proj}», cartera privada de esta empresa.` : ""}`);
+    form.querySelector("[data-fields]").prepend(note);
+  } else if (!pilot && note) note.remove();
 }
 $("vehicleForm").addEventListener("change", (ev) => { if (ev.target.name === "measure_type") syncShowIf(ev.currentTarget); });
 
@@ -471,6 +486,7 @@ $("vehicleForm").addEventListener("submit", async (ev) => {
       await LOADERS.vehicle(vehicleFormCtx.vehicle.vehicle_id);
     } else {
       const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => String(v).trim() !== ""));
+      if (clean.measure_type === "PILOTO_TECNICO") { delete clean.court; delete clean.case_role; }
       const r = await api("judicialCreateVehicle", { fields: clean, submit: submitter?.value === "submit" });
       $("vehicleDialog").close();
       toast(r.warnings?.length ? `Registrado con advertencias: ${r.warnings.map(C.issueText).join("; ")}` : "Vehículo registrado.");
@@ -539,7 +555,7 @@ LOADERS.vehicle = async (vehicleId) => {
   v.replaceChildren(
     el("button", { class: "link", type: "button", onclick: () => navigate("vehicles") }, "← Volver a la cartera"),
     el("div", { class: "detail-head" },
-      el("div", {}, el("p", { class: "eyebrow" }, "VEHÍCULO CON EMBARGO · SISTEMA B"), el("h1", {}, el("span", { class: "plate" }, x.ppu), el("small", {}, [x.brand, x.model, x.version, x.year, x.color].filter(Boolean).join(" · ") || "Sin datos del vehículo"))),
+      el("div", {}, el("p", { class: "eyebrow", id: "vehicleEyebrow" }, x.measure_type === "PILOTO_TECNICO" ? "PILOTO TÉCNICO — SIN EMBARGO REAL · REGISTRO DE PRUEBA" : "VEHÍCULO CON EMBARGO · SISTEMA B"), el("h1", {}, el("span", { class: "plate" }, x.ppu), el("small", {}, [x.brand, x.model, x.version, x.year, x.color].filter(Boolean).join(" · ") || "Sin datos del vehículo"))),
       el("div", { class: "actions" }, statusPill(x.status), ...actions)),
     el("div", { class: "detail-grid" },
       el("div", { class: "stack" },
@@ -1043,7 +1059,7 @@ function renderPilotDetections(pilot, statuses) {
   const go = el("button", { class: "secondary", type: "button", id: "detFilter", onclick: () => load() }, "FILTRAR");
   if (S.openDetection) { const o = S.openDetection; S.openDetection = null; openDetection(o.id, { map: o.map }); }
   box.append(
-    el("div", { class: "test-note" }, `PILOTO DE PRUEBA · Entorno ${pilot.environment === "emulator" ? "emulador" : pilot.environment}. Estas detecciones provienen de lecturas SINTÉTICAS: no son lecturas reales ni alertas judiciales.`),
+    el("div", { class: "test-note" }, `PILOTO DE PRUEBA · Entorno ${pilot.environment === "emulator" ? "emulador" : pilot.environment}${pilot.project_id ? ` · Proyecto ${pilot.project_id}` : ""}. Estas detecciones provienen de lecturas de PRUEBA (sintéticas o de un teléfono de pruebas autorizado): no son alertas judiciales reales.`),
     el("p", { class: "section-title" }, "HISTORIAL PRIVADO DE DETECCIONES"),
     el("div", { class: "filters" }, plate, status, from, to, go),
     el("div", { class: "card flush" }, el("div", { class: "table-wrap" }, el("table", { id: "detTable" },
