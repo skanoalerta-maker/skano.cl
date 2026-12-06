@@ -79,3 +79,11 @@ test("enlace de confirmación de correo de notificaciones", () => {
   assert.equal(C.parseConfirmHash("#/confirmar-correo/corto"), null);
   assert.equal(C.parseInviteHash(`#/confirmar-correo/${t}`), null, "no se confunde con una invitación");
 });
+
+test("enlace de correo de detección", async () => {
+  const { parseDetectionHash } = await import("./portal-core.mjs");
+  assert.deepEqual(parseDetectionHash("#deteccion=abcDEF123456"), { id: "abcDEF123456", map: false });
+  assert.deepEqual(parseDetectionHash("#deteccion=abcDEF123456&vista=mapa"), { id: "abcDEF123456", map: true });
+  assert.equal(parseDetectionHash("#deteccion=<script>"), null);
+  assert.equal(parseDetectionHash("#t=abc"), null);
+});

@@ -250,6 +250,8 @@ const AUDIT_EXTRA = Object.freeze({
   PPU_DETECTION_RECORDED: "Detección de prueba registrada",
   PPU_DETECTION_VIEWED: "Detección de prueba consultada",
   PPU_DETECTION_STATUS: "Estado de detección de prueba cambiado",
+  PPU_PHOTO_VIEWED: "Fotografía de detección consultada",
+  PPU_PHOTO_PURGED: "Fotografía eliminada por plazo de conservación",
 });
 
 export function auditLabel(action) {
@@ -318,3 +320,10 @@ export const ASSIGNABLE_ROLES = Object.freeze([
   ["AUDITOR_LECTURA", "Auditor (lectura)"],
   ["ADMIN_EMPRESA", "Administrador"],
 ]);
+
+// ------------------------------------------------------------ detección (enlace de correo)
+/** #deteccion=<id>[&vista=mapa] → { id, map } o null. */
+export function parseDetectionHash(hash) {
+  const m = /^#deteccion=([A-Za-z0-9_-]{8,128})(?:&vista=(mapa))?$/.exec(String(hash || ""));
+  return m ? { id: m[1], map: m[2] === "mapa" } : null;
+}

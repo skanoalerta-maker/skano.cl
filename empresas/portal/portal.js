@@ -39,6 +39,14 @@ try {
   if (pendingInvite) sessionStorage.setItem("skano_invite", pendingInvite);
   else pendingInvite = C.parseInviteHash(`#t=${sessionStorage.getItem("skano_invite") || ""}`);
 } catch (_) { /* almacenamiento no disponible */ }
+// Enlace de un correo de posible coincidencia: #deteccion=<id>[&vista=mapa].
+// Se abre después de iniciar sesión, solo si la detección es de la empresa.
+let pendingDetection = C.parseDetectionHash(location.hash);
+try {
+  if (pendingDetection) sessionStorage.setItem("skano_deteccion", JSON.stringify(pendingDetection));
+  else pendingDetection = JSON.parse(sessionStorage.getItem("skano_deteccion") || "null");
+} catch (_) { /* almacenamiento no disponible */ }
+const takePendingDetection = () => { const d = pendingDetection; pendingDetection = null; try { sessionStorage.removeItem("skano_deteccion"); } catch (_) {} return d; };
 if (location.hash) history.replaceState(null, "", location.pathname);
 const clearInvite = () => { pendingInvite = null; try { sessionStorage.removeItem("skano_invite"); } catch (_) {} };
 
@@ -924,6 +932,7 @@ LOADERS.alerts = async () => {
     );
     // Piloto de detecciones sintéticas: solo existe en entornos de prueba.
     if (r.pilot && r.pilot.synthetic_enabled) v.append(renderPilotDetections(r.pilot, r.statuses));
+    else if (S.openDetection) { S.openDetection = null; toast("La detección del enlace no está disponible para esta empresa.", true); }
   } catch (err) {
     v.replaceChildren(el("p", { class: "message" }, errorText(err)));
   }
@@ -931,6 +940,9 @@ LOADERS.alerts = async () => {
 
 const DET_STATUS = { NUEVA: "Nueva", PENDIENTE_REVISION: "Pendiente de revisión", CONFIRMADA: "Confirmada", FALSO_POSITIVO: "Falso positivo", EN_GESTION: "En gestión", CERRADA: "Cerrada" };
 const DET_NEXT = { NUEVA: ["PENDIENTE_REVISION", "CONFIRMADA", "FALSO_POSITIVO", "CERRADA"], PENDIENTE_REVISION: ["CONFIRMADA", "FALSO_POSITIVO", "CERRADA"], CONFIRMADA: ["EN_GESTION", "CERRADA"], EN_GESTION: ["CERRADA"], FALSO_POSITIVO: [], CERRADA: [] };
+const MAIL_LABEL = { EN_COLA: "Pendiente", PENDIENTE: "Pendiente", ENVIANDO: "Enviando", ENVIADO: "Enviado", FALLIDO: "Fallido", INCIERTO: "Fallido (incierto)", REINTENTO: "Reintento", SIMULADO: "Simulado", OMITIDO_DUPLICADO: "Omitido (duplicado)", SIN_DESTINATARIOS: "Sin destinatarios", NO_ENVIADO: "No enviado", ERROR: "Error" };
+const LOC_REASON = { no_informada: "el evento no trae coordenadas", precision_no_informada: "el dispositivo no informó la precisión", precision_insuficiente: "precisión insuficiente", hora_de_posicion_no_informada: "sin hora de la posición", posicion_no_corresponde_a_la_lectura: "la posición no corresponde al momento de la lectura", camara_sin_ubicacion_verificada: "cámara sin ubicación verificada", no_autorizada: "no autorizada para este escenario" };
+const PHOTO_REASON = { no_recibida: "la lectura no trae fotografía", no_autorizada: "no autorizada para este escenario", integridad_no_verificada: "no se pudo verificar su integridad", no_corresponde_al_evento: "no corresponde al momento de la lectura", eliminada_por_retencion: "eliminada por el plazo de conservación", formato_no_admitido: "formato no admitido", jpeg_corrupto: "archivo dañado", resolucion_insuficiente: "resolución insuficiente", imagen_sintetica_sin_marca_de_prueba: "imagen de prueba sin rótulo" };
 const detTone = (s) => (s === "NUEVA" ? "pending" : s === "CONFIRMADA" || s === "EN_GESTION" ? "on" : s === "FALSO_POSITIVO" ? "bad" : "off");
 const dayStart = (v) => (v ? new Date(`${v}T00:00:00`).getTime() : undefined);
 const dayEnd = (v) => (v ? new Date(`${v}T23:59:59.999`).getTime() : undefined);
@@ -941,12 +953,12 @@ function renderPilotDetections(pilot, statuses) {
   const status = el("select", { "aria-label": "Filtrar por estado", id: "detStatus" }, el("option", { value: "" }, "Todos los estados"), ...statuses.map((s) => el("option", { value: s }, DET_STATUS[s] || s)));
   const from = el("input", { type: "date", "aria-label": "Desde", id: "detFrom" });
   const to = el("input", { type: "date", "aria-label": "Hasta", id: "detTo" });
-  const body = el("tbody", {}, emptyRow(7, "Cargando…"));
+  const body = el("tbody", {}, emptyRow(9, "Cargando…"));
   const detail = el("div", { id: "detDetail" });
   let seq = 0;
   async function load() {
     const my = ++seq;
-    body.replaceChildren(emptyRow(7, "Cargando…"));
+    body.replaceChildren(emptyRow(9, "Cargando…"));
     try {
       const r = await api("companyListDetections", { plate: plate.value.trim() || undefined, status: status.value || undefined, from_ms: dayStart(from.value), to_ms: dayEnd(to.value) });
       if (my !== seq) return;
@@ -957,12 +969,14 @@ function renderPilotDetections(pilot, statuses) {
         td("Estado", pill(detTone(d.status), DET_STATUS[d.status] || d.status)),
         td("Ubicación", d.location_available ? "Registrada" : "No disponible"),
         td("Repeticiones", String(d.duplicate_count || 0)),
-        td("", el("button", { class: "link", type: "button", onclick: () => openDetection(d.detection_id) }, "VER DETALLE")))) : [emptyRow(7, "Sin detecciones de prueba para estos filtros.")]));
+        td("Fotografía", d.photo_available ? "Sí" : "No"),
+        td("Correo", MAIL_LABEL[d.mail_summary?.status] || "—"),
+        td("", el("button", { class: "link", type: "button", onclick: () => openDetection(d.detection_id) }, "VER DETALLE")))) : [emptyRow(9, "Sin detecciones de prueba para estos filtros.")]));
     } catch (err) {
-      if (my === seq) body.replaceChildren(emptyRow(7, errorText(err)));
+      if (my === seq) body.replaceChildren(emptyRow(9, errorText(err)));
     }
   }
-  async function openDetection(id) {
+  async function openDetection(id, opts = {}) {
     detail.replaceChildren(el("p", { class: "muted" }, "Cargando detalle…"));
     try {
       const r = await api("companyGetDetection", { detection_id: id });
@@ -973,16 +987,36 @@ function renderPilotDetections(pilot, statuses) {
         ["RECIBIDA", C.formatDateTime(d.received_at_ms)],
         ["FUENTE", `${d.source_id} (prueba)`],
         ["CONFIANZA OCR", d.ocr_confidence == null ? "No informada" : `${Math.round(d.ocr_confidence * 100)} %`],
-        ["ÚLTIMA UBICACIÓN REGISTRADA", d.maps_url ? el("a", { href: d.maps_url, target: "_blank", rel: "noopener noreferrer" }, "Abrir en mapa") : "No disponible"],
-        ["FOTOGRAFÍA", d.photo_available ? "Disponible" : "No disponible"],
+        ["ÚLTIMA UBICACIÓN REGISTRADA", d.location_available ? `${d.location.latitude.toFixed(5)}, ${d.location.longitude.toFixed(5)}${d.location.accuracy_m != null ? ` · ±${Math.round(d.location.accuracy_m)} m` : ""}` : `Ubicación no disponible${LOC_REASON[d.location_status] ? ` (${LOC_REASON[d.location_status]})` : ""}`],
+        ["ORIGEN DE LA UBICACIÓN", d.location_kind === "instalacion_verificada" ? "Instalación verificada de la cámara" : d.location_kind === "dispositivo_en_la_lectura" ? "Dispositivo, en el momento de la lectura" : "—"],
+        ["FOTOGRAFÍA", d.photo_available ? (d.photo?.test_image ? "Disponible · IMAGEN DE PRUEBA" : "Disponible") : `No disponible${PHOTO_REASON[d.photo_status] ? ` (${PHOTO_REASON[d.photo_status]})` : ""}`],
         ["VEHÍCULO", d.vehicle ? `${[d.vehicle.brand, d.vehicle.model].filter(Boolean).join(" ")} · ${d.vehicle.case_role} · ${C.STATUS_LABEL[d.vehicle.status] || d.vehicle.status}` : "—"],
         ["ESTADO", DET_STATUS[d.status] || d.status],
       ];
+      const photoBox = el("div", { class: "det-photo", id: "detPhoto" });
+      if (d.photo_available) {
+        photoBox.append(el("p", { class: "muted" }, "Cargando fotografía…"));
+        api("companyGetDetectionPhoto", { detection_id: d.detection_id }).then((ph) => {
+          photoBox.replaceChildren(
+            el("img", { src: `data:${ph.mime_type};base64,${ph.content_base64}`, alt: `Fotografía de la lectura ${d.plate}`, id: "detPhotoImg" }),
+            el("p", { class: "muted" }, `${ph.test_image ? "IMAGEN DE PRUEBA · " : ""}${d.photo.width}×${d.photo.height} px · SHA-256 ${ph.sha256.slice(0, 16)}…`));
+        }).catch((err) => photoBox.replaceChildren(el("p", { class: "message" }, errorText(err))));
+      }
+      const mapBox = el("div", { class: "det-map", id: "detMap" });
+      const showMap = () => mapBox.replaceChildren(el("iframe", { title: `Mapa de la última ubicación registrada de ${d.plate}`, src: `https://www.google.com/maps?q=${d.location.latitude},${d.location.longitude}&z=17&output=embed`, loading: "lazy", referrerpolicy: "no-referrer", id: "detMapFrame" }));
+      const geo = d.location_available ? el("div", { class: "filters", id: "detGeo" },
+        el("button", { class: "secondary", type: "button", id: "detShowMap", onclick: showMap }, "VER GEOLOCALIZACIÓN"),
+        el("a", { class: "button-link", href: d.maps_url, target: "_blank", rel: "noopener noreferrer", id: "detOpenMaps" }, "ABRIR EN GOOGLE MAPS")) : null;
+      const mailRows = (r.mail || []).map((m) => el("li", {}, el("b", {}, MAIL_LABEL[m.status] || m.status), el("span", {}, ` · ${m.to}${m.attempts ? ` · ${m.attempts} intento(s)` : ""}${m.sent_at_ms ? ` · ${C.formatDateTime(m.sent_at_ms)}` : ""}${m.last_error ? ` · ${m.last_error}` : ""}`)));
       const parts = [
-        el("p", { class: "eyebrow" }, "DETECCIÓN DE PRUEBA"),
+        el("p", { class: "eyebrow" }, d.test_capture ? "DETECCIÓN DE PRUEBA · DISPOSITIVO AUTORIZADO" : "DETECCIÓN DE PRUEBA · EVENTO SINTÉTICO"),
         el("dl", { class: "facts" }, ...rows.map(([k, val]) => el("div", {}, el("dt", {}, k), el("dd", {}, val)))),
+        photoBox, geo, mapBox,
         el("p", { class: "test-note" }, d.notice),
+        el("p", { class: "section-title" }, "CORREOS DE ALERTA"),
+        el("ul", { class: "history", id: "detMail" }, ...(mailRows.length ? mailRows : [el("li", {}, d.mail_summary ? `${MAIL_LABEL[d.mail_summary.status] || d.mail_summary.status}${d.mail_summary.reason ? ` · ${d.mail_summary.reason.replace(/_/g, " ")}` : ""}` : "Sin correos.")])),
       ];
+      if (opts.map && d.location_available) showMap();
       const next = DET_NEXT[d.status] || [];
       if (C.can(S.perms, "alerts.manage") && next.length) {
         const sel = el("select", { "aria-label": "Nuevo estado", id: "detNext" }, ...next.map((s) => el("option", { value: s }, DET_STATUS[s])));
@@ -1001,17 +1035,19 @@ function renderPilotDetections(pilot, statuses) {
       parts.push(el("p", { class: "section-title" }, "HISTORIAL"), el("ul", { class: "history" }, ...(r.history.length ? r.history.map((h) => el("li", {},
         el("b", {}, C.auditLabel(h.action)), el("span", {}, ` · ${C.formatDateTime(h.at_ms)}${h.to ? ` · ${DET_STATUS[h.to] || h.to}` : ""}${h.reason ? ` · ${h.reason}` : ""}`))) : [el("li", {}, "Sin cambios registrados.")])));
       detail.replaceChildren(el("article", { class: "card" }, ...parts));
+      detail.scrollIntoView({ block: "start" });
     } catch (err) {
       detail.replaceChildren(el("p", { class: "message" }, errorText(err)));
     }
   }
   const go = el("button", { class: "secondary", type: "button", id: "detFilter", onclick: () => load() }, "FILTRAR");
+  if (S.openDetection) { const o = S.openDetection; S.openDetection = null; openDetection(o.id, { map: o.map }); }
   box.append(
     el("div", { class: "test-note" }, `PILOTO DE PRUEBA · Entorno ${pilot.environment === "emulator" ? "emulador" : pilot.environment}. Estas detecciones provienen de lecturas SINTÉTICAS: no son lecturas reales ni alertas judiciales.`),
     el("p", { class: "section-title" }, "HISTORIAL PRIVADO DE DETECCIONES"),
     el("div", { class: "filters" }, plate, status, from, to, go),
     el("div", { class: "card flush" }, el("div", { class: "table-wrap" }, el("table", { id: "detTable" },
-      el("thead", {}, el("tr", {}, ...["Fecha y hora", "Patente", "Vehículo", "Estado", "Ubicación", "Repeticiones", ""].map((h) => el("th", {}, h)))), body))),
+      el("thead", {}, el("tr", {}, ...["Fecha y hora", "Patente", "Vehículo", "Estado", "Ubicación", "Repeticiones", "Fotografía", "Correo", ""].map((h) => el("th", {}, h)))), body))),
     detail,
   );
   load();
@@ -1675,7 +1711,8 @@ async function enterCompany(m) {
     buildNav();
     contractBanner(ov.contract);
     screen("app");
-    navigate("home");
+    const det = takePendingDetection();
+    if (det) { S.openDetection = det; navigate("alerts"); } else navigate("home");
   } catch (err) {
     if (!auth.currentUser) return; // la sesión se cerró (MFA o sesión revocada): queda la pantalla de inicio
     toast(errorText(err), true);
