@@ -246,6 +246,10 @@ const AUDIT_EXTRA = Object.freeze({
   NOTIF_RECIPIENT_SUSPENDED: "Destinatario suspendido por SKANO",
   NOTIF_RECIPIENT_REACTIVATED: "Destinatario reactivado por SKANO",
   NOTIF_NOTICE_SENT: "Aviso administrativo de SKANO",
+  PPU_PILOT_SETTINGS: "Piloto de detecciones configurado por SKANO",
+  PPU_DETECTION_RECORDED: "Detección de prueba registrada",
+  PPU_DETECTION_VIEWED: "Detección de prueba consultada",
+  PPU_DETECTION_STATUS: "Estado de detección de prueba cambiado",
 });
 
 export function auditLabel(action) {

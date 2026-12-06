@@ -9,7 +9,7 @@
 // - Sin innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./portal-core.mjs?v=20261204-2";
+import * as C from "./portal-core.mjs?v=20261206-1";
 import * as LG from "../admin/legal-ui.mjs?v=20261202-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText, ensureAppCheck } from "../judicial-firebase.mjs?v=20261204-2";
 
@@ -253,6 +253,9 @@ function commercialPill(contract) {
 function contractBanner(contract) {
   commercialPill(contract);
   const b = $("contractBanner");
+  // Roles sin permiso de contrato (p. ej. gestor de alertas) no reciben el
+  // contrato: no se les debe decir que la empresa no tiene contrato.
+  if (!contract && !C.can(S.perms, "contract.read")) { b.hidden = true; return; }
   if (!contract) { b.textContent = "La empresa no tiene contrato vigente: solo lectura."; b.hidden = false; return; }
   const ds = contract.document_status;
   if (ds && ds !== "VIGENTE" && contract.state !== "EXPIRED") {
@@ -919,10 +922,101 @@ LOADERS.alerts = async () => {
         el("p", { class: "muted" }, "Cuando se habilite, cada alerta mostrará solo la última ubicación registrada con su fecha y hora, sin indicar la ubicación actual. Una detección no autoriza intervenir, perseguir ni retener vehículos."),
         el("p", { class: "section-title" }, "ESTADOS PREVISTOS"), legend),
     );
+    // Piloto de detecciones sintéticas: solo existe en entornos de prueba.
+    if (r.pilot && r.pilot.synthetic_enabled) v.append(renderPilotDetections(r.pilot, r.statuses));
   } catch (err) {
     v.replaceChildren(el("p", { class: "message" }, errorText(err)));
   }
 };
+
+const DET_STATUS = { NUEVA: "Nueva", PENDIENTE_REVISION: "Pendiente de revisión", CONFIRMADA: "Confirmada", FALSO_POSITIVO: "Falso positivo", EN_GESTION: "En gestión", CERRADA: "Cerrada" };
+const DET_NEXT = { NUEVA: ["PENDIENTE_REVISION", "CONFIRMADA", "FALSO_POSITIVO", "CERRADA"], PENDIENTE_REVISION: ["CONFIRMADA", "FALSO_POSITIVO", "CERRADA"], CONFIRMADA: ["EN_GESTION", "CERRADA"], EN_GESTION: ["CERRADA"], FALSO_POSITIVO: [], CERRADA: [] };
+const detTone = (s) => (s === "NUEVA" ? "pending" : s === "CONFIRMADA" || s === "EN_GESTION" ? "on" : s === "FALSO_POSITIVO" ? "bad" : "off");
+const dayStart = (v) => (v ? new Date(`${v}T00:00:00`).getTime() : undefined);
+const dayEnd = (v) => (v ? new Date(`${v}T23:59:59.999`).getTime() : undefined);
+
+function renderPilotDetections(pilot, statuses) {
+  const box = el("section", { class: "pilot-detections", id: "pilotDetections" });
+  const plate = el("input", { type: "search", placeholder: "Patente", "aria-label": "Filtrar por patente", id: "detPlate" });
+  const status = el("select", { "aria-label": "Filtrar por estado", id: "detStatus" }, el("option", { value: "" }, "Todos los estados"), ...statuses.map((s) => el("option", { value: s }, DET_STATUS[s] || s)));
+  const from = el("input", { type: "date", "aria-label": "Desde", id: "detFrom" });
+  const to = el("input", { type: "date", "aria-label": "Hasta", id: "detTo" });
+  const body = el("tbody", {}, emptyRow(7, "Cargando…"));
+  const detail = el("div", { id: "detDetail" });
+  let seq = 0;
+  async function load() {
+    const my = ++seq;
+    body.replaceChildren(emptyRow(7, "Cargando…"));
+    try {
+      const r = await api("companyListDetections", { plate: plate.value.trim() || undefined, status: status.value || undefined, from_ms: dayStart(from.value), to_ms: dayEnd(to.value) });
+      if (my !== seq) return;
+      body.replaceChildren(...(r.items.length ? r.items.map((d) => el("tr", { "data-detection": d.detection_id },
+        td("Fecha y hora", C.formatDateTime(d.captured_at_ms)),
+        td("Patente", el("span", { class: "plate" }, d.plate)),
+        td("Vehículo", d.vehicle ? [d.vehicle.brand, d.vehicle.model].filter(Boolean).join(" ") || "—" : "—"),
+        td("Estado", pill(detTone(d.status), DET_STATUS[d.status] || d.status)),
+        td("Ubicación", d.location_available ? "Registrada" : "No disponible"),
+        td("Repeticiones", String(d.duplicate_count || 0)),
+        td("", el("button", { class: "link", type: "button", onclick: () => openDetection(d.detection_id) }, "VER DETALLE")))) : [emptyRow(7, "Sin detecciones de prueba para estos filtros.")]));
+    } catch (err) {
+      if (my === seq) body.replaceChildren(emptyRow(7, errorText(err)));
+    }
+  }
+  async function openDetection(id) {
+    detail.replaceChildren(el("p", { class: "muted" }, "Cargando detalle…"));
+    try {
+      const r = await api("companyGetDetection", { detection_id: id });
+      const d = r.detection;
+      const rows = [
+        ["PATENTE", el("span", { class: "plate" }, d.plate)],
+        ["FECHA Y HORA DE LECTURA", C.formatDateTime(d.captured_at_ms)],
+        ["RECIBIDA", C.formatDateTime(d.received_at_ms)],
+        ["FUENTE", `${d.source_id} (prueba)`],
+        ["CONFIANZA OCR", d.ocr_confidence == null ? "No informada" : `${Math.round(d.ocr_confidence * 100)} %`],
+        ["ÚLTIMA UBICACIÓN REGISTRADA", d.maps_url ? el("a", { href: d.maps_url, target: "_blank", rel: "noopener noreferrer" }, "Abrir en mapa") : "No disponible"],
+        ["FOTOGRAFÍA", d.photo_available ? "Disponible" : "No disponible"],
+        ["VEHÍCULO", d.vehicle ? `${[d.vehicle.brand, d.vehicle.model].filter(Boolean).join(" ")} · ${d.vehicle.case_role} · ${C.STATUS_LABEL[d.vehicle.status] || d.vehicle.status}` : "—"],
+        ["ESTADO", DET_STATUS[d.status] || d.status],
+      ];
+      const parts = [
+        el("p", { class: "eyebrow" }, "DETECCIÓN DE PRUEBA"),
+        el("dl", { class: "facts" }, ...rows.map(([k, val]) => el("div", {}, el("dt", {}, k), el("dd", {}, val)))),
+        el("p", { class: "test-note" }, d.notice),
+      ];
+      const next = DET_NEXT[d.status] || [];
+      if (C.can(S.perms, "alerts.manage") && next.length) {
+        const sel = el("select", { "aria-label": "Nuevo estado", id: "detNext" }, ...next.map((s) => el("option", { value: s }, DET_STATUS[s])));
+        const reason = el("input", { type: "text", placeholder: "Motivo (mínimo 5 caracteres)", "aria-label": "Motivo", id: "detReason" });
+        const msg = el("p", { class: "message", role: "alert" });
+        const btn = el("button", { class: "primary", type: "button", id: "detSave" }, "CAMBIAR ESTADO");
+        btn.onclick = async () => {
+          btn.disabled = true; msg.textContent = "";
+          try {
+            await api("companyTransitionDetection", { detection_id: d.detection_id, to: sel.value, expected_status: d.status, reason: reason.value.trim() });
+            await load(); await openDetection(d.detection_id);
+          } catch (err) { msg.textContent = errorText(err); } finally { btn.disabled = false; }
+        };
+        parts.push(el("div", { class: "filters" }, sel, reason, btn), msg);
+      }
+      parts.push(el("p", { class: "section-title" }, "HISTORIAL"), el("ul", { class: "history" }, ...(r.history.length ? r.history.map((h) => el("li", {},
+        el("b", {}, C.auditLabel(h.action)), el("span", {}, ` · ${C.formatDateTime(h.at_ms)}${h.to ? ` · ${DET_STATUS[h.to] || h.to}` : ""}${h.reason ? ` · ${h.reason}` : ""}`))) : [el("li", {}, "Sin cambios registrados.")])));
+      detail.replaceChildren(el("article", { class: "card" }, ...parts));
+    } catch (err) {
+      detail.replaceChildren(el("p", { class: "message" }, errorText(err)));
+    }
+  }
+  const go = el("button", { class: "secondary", type: "button", id: "detFilter", onclick: () => load() }, "FILTRAR");
+  box.append(
+    el("div", { class: "test-note" }, `PILOTO DE PRUEBA · Entorno ${pilot.environment === "emulator" ? "emulador" : pilot.environment}. Estas detecciones provienen de lecturas SINTÉTICAS: no son lecturas reales ni alertas judiciales.`),
+    el("p", { class: "section-title" }, "HISTORIAL PRIVADO DE DETECCIONES"),
+    el("div", { class: "filters" }, plate, status, from, to, go),
+    el("div", { class: "card flush" }, el("div", { class: "table-wrap" }, el("table", { id: "detTable" },
+      el("thead", {}, el("tr", {}, ...["Fecha y hora", "Patente", "Vehículo", "Estado", "Ubicación", "Repeticiones", ""].map((h) => el("th", {}, h)))), body))),
+    detail,
+  );
+  load();
+  return box;
+}
 
 // ------------------------------------------------------------ usuarios
 LOADERS.users = async () => {
