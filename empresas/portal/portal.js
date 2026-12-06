@@ -9,7 +9,7 @@
 // - Sin innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./portal-core.mjs?v=20261206-2";
+import * as C from "./portal-core.mjs?v=20261206-3";
 import * as LG from "../admin/legal-ui.mjs?v=20261202-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText, ensureAppCheck } from "../judicial-firebase.mjs?v=20261204-2";
 
@@ -453,6 +453,12 @@ function syncShowIf(form) {
   // Piloto técnico: no hay tribunal ni causa; se rotula como prueba.
   const pilot = form.elements.measure_type?.value === "PILOTO_TECNICO";
   for (const n of ["court", "case_role"]) { const lab = form.elements[n]?.closest("label"); if (lab) lab.hidden = pilot; }
+  // Rótulos: un registro de piloto técnico NO es un vehículo con embargo.
+  const eb = form.querySelector("[data-eyebrow]"); const tt = form.querySelector("[data-title]");
+  if (eb) eb.textContent = pilot ? "PILOTO TÉCNICO — SIN EMBARGO REAL" : "VEHÍCULO CON EMBARGO";
+  if (tt && !vehicleFormCtx) tt.textContent = pilot ? "Registrar vehículo de prueba (piloto técnico)" : "Registrar vehículo con embargo";
+  const sec = form.elements.measure_type?.closest("fieldset")?.querySelector("legend");
+  if (sec) sec.textContent = pilot ? "TIPO DE REGISTRO (PRUEBA)" : "ANTECEDENTES JUDICIALES";
   let note = form.querySelector("[data-pilot-note]");
   if (pilot && !note) {
     const proj = S.company?.ppu_pilot?.project_id;
