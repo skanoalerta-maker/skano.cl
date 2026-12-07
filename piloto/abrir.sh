@@ -10,4 +10,4 @@ curl -fsSLo paquete.enc $U/paquete.enc && curl -fsSLo clave.enc $U/clave.enc
 openssl pkeyutl -decrypt -inkey $B/recepcion.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in clave.enc -out k.bin
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:k.bin -in paquete.enc | tar -xz -C $B
 shred -u k.bin; rm -rf $B/recibido
-cd $B/paquete && sha256sum -c MANIFIESTO.sha256 --quiet && echo "PAQUETE_OK $(find . -type f | wc -l) archivos"
+D=$(ls -td $B/paquete* | head -1); cd $D && sha256sum -c MANIFIESTO.sha256 --quiet && echo "PAQUETE_OK $(find . -type f | wc -l) archivos"
