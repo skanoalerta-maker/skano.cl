@@ -1378,17 +1378,21 @@ function pendingDocsCard() {
   api("companyDocumentControl", {}).then((r) => {
     const fmt = (ms) => (ms ? C.formatDateTime(ms) : "—");
     const byType = Object.fromEntries(r.items.map((i) => [i.type, i]));
-    card.replaceChildren(
+    const opt = r.pendientes_opcionales || [];
+    const kids = [
       el("div", { class: "card-head" }, el("h2", {}, "Documentos que te faltan entregar"),
-        el("span", { class: `pill ${r.pendientes_empresa.length ? "pending" : "on"}` }, r.pendientes_empresa.length ? `${r.pendientes_empresa.length} pendiente(s)` : "Nada pendiente")),
+        el("span", { class: `pill ${r.pendientes_empresa.length ? "pending" : "on"}` }, r.pendientes_empresa.length ? `${r.pendientes_empresa.length} pendiente(s)` : "Nada exigible pendiente")),
       r.pendientes_empresa.length ? el("ul", { class: "file-list" }, ...r.pendientes_empresa.map((p) => el("li", {},
         el("span", {}, el("b", {}, p.title),
           el("small", {}, `${p.estado_label}${byType[p.type]?.sent_at_ms ? ` · enviado por SKANO ${fmt(byType[p.type].sent_at_ms)}` : ""}`),
           p.observations ? el("small", { class: "legal-note" }, `Observación de SKANO: ${p.observations}`) : null))))
-        : el("p", { class: "muted" }, "No tienes documentos pendientes de firma, aceptación o entrega."),
+        : el("p", { class: "muted" }, r.test_only ? "Para tu contrato DE PRUEBA no hay documentos exigibles pendientes." : "No tienes documentos pendientes de firma, aceptación o entrega."),
+      opt.length ? el("p", { class: "muted small" }, `${r.test_only ? "No exigibles en el contrato DE PRUEBA (se pedirán en un contrato oficial)" : "Opcionales"}: ${opt.map((p) => p.title).join(", ")}.`) : null,
       r.en_revision_skano.length ? el("p", { class: "muted small" }, `En revisión por SKANO: ${r.en_revision_skano.map((t) => byType[t]?.title || t).join(", ")}. Subir un documento no lo aprueba: SKANO lo revisa y te avisa.`) : null,
       r.modules.length ? el("div", { class: "btn-row" }, ...r.modules.map((m) => el("span", { class: `pill ${m.status === "ACTIVO" ? "on" : m.enabled ? "pending" : "off"}` }, `${m.label}: ${m.status}`))) : null,
-      r.test_only ? el("p", { class: "test-note" }, "Contrato DE PRUEBA: no habilita uso oficial.") : null);
+      r.test_only ? el("p", { class: "test-note" }, "Contrato DE PRUEBA: no habilita uso oficial.") : null,
+    ];
+    card.replaceChildren(...kids.filter(Boolean));
   }).catch(() => card.remove());
   return card;
 }
