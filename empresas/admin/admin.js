@@ -782,6 +782,26 @@ async function loadLegalCenter() {
 
 // ------------------------------------------------------------ centro legal
 
+/**
+ * Estado legal de habilitación. Con contrato DE PRUEBA los documentos
+ * oficiales no aplican; nunca se presenta como habilitación comercial.
+ */
+function legalState(r) {
+  const h = r.habilitacion || (r.ready ? "COMPLETA" : "PENDIENTE");
+  if (h === "PRUEBA") {
+    return {
+      pill: ["CONTRATO DE PRUEBA · DOCUMENTOS OFICIALES NO APLICAN", "test"],
+      lines: [
+        r.habilitacion_text,
+        r.missing.length ? `Falta para el contrato DE PRUEBA: ${r.missing.join(", ")}.` : null,
+        r.missing_for_official?.length ? `Se exigirán en un contrato oficial: ${r.missing_for_official.join(", ")}.` : null,
+      ].filter(Boolean),
+    };
+  }
+  if (h === "COMPLETA") return { pill: ["Documentación completa", "on"], lines: [r.habilitacion_text || "La documentación exigida está completa."] };
+  return { pill: [h === "SIN_CONTRATO" ? "Sin contrato" : "Habilitación legal pendiente", "pending"], lines: [r.missing.length ? `Falta: ${r.missing.join(", ")}.` : (r.habilitacion_text || "")].filter(Boolean) };
+}
+
 function legalCard(c) {
   const card = el("article", { class: "card" }, el("h2", {}, "Centro Legal y cumplimiento"), el("p", { class: "muted" }, "Cargando…"));
   api("adminLegalAction", { action: "LIST", company_id: c.company_id }).then((r) => {
@@ -823,12 +843,12 @@ function legalCard(c) {
       el("div", { class: "card-head" }, el("h2", {}, "Centro Legal y cumplimiento"),
         el("span", { class: "btn-row" },
           r.test_only ? el("span", { class: "pill test" }, "EMPRESA DE PRUEBA") : null,
-          el("span", { class: `pill ${r.ready ? "on" : "pending"}` }, r.ready ? "Habilitada legalmente" : "Habilitación legal pendiente"))),
+          el("span", { class: `pill ${legalState(r).pill[1]}` }, legalState(r).pill[0]))),
       el("div", { class: "counts" },
         count(sm.aprobados, "Aprobados", "on"), count(sm.pendientes_empresa, "Pendientes de la empresa", "pending"),
         count(sm.pendientes_revision, "Por revisar", "pending"), count(sm.observados, "Observados", "bad"),
         count(sm.vencidos, "Vencidos", "bad"), count(sm.no_emitidos, "No emitidos", "off")),
-      r.ready ? null : el("p", { class: "muted small" }, `Falta: ${r.missing.join(", ")}.`),
+      ...legalState(r).lines.map((x) => el("p", { class: "muted small" }, x)),
       r.test_only
         ? el("p", { class: "test-note" }, "Empresa con contrato DE PRUEBA: todos sus documentos llevan la marca «DOCUMENTO DE PRUEBA — SIN VALIDEZ CONTRACTUAL» y no generan obligaciones, cobros ni alertas.")
         : el("p", { class: "legal-note" }, "Los documentos de esta empresa solo se emiten como OFICIALES: requieren datos de SKANO completos, plantilla con aprobación legal registrada y ficha completa. Usa VISTA PREVIA para revisar antes de emitir."),

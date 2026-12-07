@@ -1291,13 +1291,33 @@ function renderContractDoc(d) {
 }
 
 // ------------------------------------------------------------ centro legal
+/**
+ * Estado legal de habilitación. Con contrato DE PRUEBA los documentos
+ * oficiales no aplican; nunca se presenta como habilitación comercial.
+ */
+function legalState(r) {
+  const h = r.habilitacion || (r.ready ? "COMPLETA" : "PENDIENTE");
+  if (h === "PRUEBA") {
+    return {
+      pill: ["CONTRATO DE PRUEBA · DOCUMENTOS OFICIALES NO APLICAN", "pending"],
+      lines: [
+        r.habilitacion_text,
+        r.missing.length ? `Falta para el contrato DE PRUEBA: ${r.missing.join(", ")}.` : null,
+        r.missing_for_official?.length ? `Se exigirán en un contrato oficial: ${r.missing_for_official.join(", ")}.` : null,
+      ].filter(Boolean),
+    };
+  }
+  if (h === "COMPLETA") return { pill: ["Documentación completa", "on"], lines: [r.habilitacion_text || "La documentación exigida está completa."] };
+  return { pill: [h === "SIN_CONTRATO" ? "Sin contrato" : "Habilitación legal pendiente", "pending"], lines: [r.missing.length ? `Falta: ${r.missing.join(", ")}.` : (r.habilitacion_text || "")].filter(Boolean) };
+}
+
 function legalSummaryCard() {
   const card = el("article", { class: "card" }, el("h2", {}, "Estado legal de habilitación"), el("p", { class: "muted" }, "Cargando…"));
   api("companyLegal", { action: "LIST" }).then((r) => {
+    const ls = legalState(r);
     card.replaceChildren(el("div", { class: "card-head" }, el("h2", {}, "Estado legal de habilitación"),
-      el("span", { class: `pill ${r.ready ? "on" : "pending"}` }, r.ready ? "Documentación completa" : `${r.missing.length} pendiente(s)`)),
-      r.ready ? el("p", { class: "muted" }, "Todos los documentos exigidos están aprobados o aceptados.")
-        : el("p", { class: "muted" }, `Pendientes: ${r.missing.join(", ")}.`),
+      el("span", { class: `pill ${ls.pill[1]}` }, ls.pill[0])),
+      ...ls.lines.map((x) => el("p", { class: "muted" }, x)),
       el("button", { class: "secondary small", type: "button", onclick: () => navigate("legal") }, "IR AL CENTRO LEGAL"));
   }).catch(() => card.remove());
   return card;
@@ -1323,7 +1343,7 @@ LOADERS.legal = async () => {
     }
     return el("article", { class: "card legal-item" },
       el("div", { class: "card-head" },
-        el("div", {}, el("h2", {}, d.title), el("p", { class: "muted small" }, `${LG.LEGAL_MODE_LABEL[d.mode] || d.mode}${d.required ? " · Obligatorio" : " · Opcional"}`)),
+        el("div", {}, el("h2", {}, d.title), el("p", { class: "muted small" }, `${LG.LEGAL_MODE_LABEL[d.mode] || d.mode}${d.official_only ? " · Exigible solo en contrato oficial (no aplica a la prueba)" : d.required ? " · Obligatorio" : " · Opcional"}`)),
         el("span", { class: `pill ${LG.legalPillClass(d.status)}` }, LG.LEGAL_STATUS_LABEL[d.status] || d.status)),
       el("p", { class: "muted" }, d.description || ""),
       d.mode !== "CONTRATO" ? el("dl", { class: "facts compact" },
@@ -1339,8 +1359,8 @@ LOADERS.legal = async () => {
     heading("CUMPLIMIENTO", "Centro Legal"),
     pendingDocsCard(),
     el("article", { class: "card" },
-      el("div", { class: "card-head" }, el("h2", {}, "Estado legal de habilitación"), el("span", { class: `pill ${r.ready ? "on" : "pending"}` }, r.ready ? "Documentación completa" : "Habilitación pendiente")),
-      r.ready ? el("p", { class: "muted" }, "La documentación exigida está completa.") : el("p", { class: "muted" }, `Falta: ${r.missing.join(", ")}.`),
+      el("div", { class: "card-head" }, el("h2", {}, "Estado legal de habilitación"), el("span", { class: `pill ${legalState(r).pill[1]}` }, legalState(r).pill[0])),
+      ...legalState(r).lines.map((x) => el("p", { class: "muted" }, x)),
       r.test_only ? el("p", { class: "test-note" }, "Empresa con contrato DE PRUEBA: los documentos emitidos llevan la marca «DOCUMENTO DE PRUEBA — SIN VALIDEZ CONTRACTUAL».") : null,
       el("p", { class: "legal-note" }, "Los textos son borradores pendientes de revisión por abogado chileno. Firma: descarga el PDF, fírmalo (firma manuscrita escaneada o firma electrónica) y súbelo; SKANO lo revisa."),
       canSign ? null : el("p", { class: "muted small" }, "Solo el administrador de la empresa puede aceptar, firmar o subir documentos.")),
