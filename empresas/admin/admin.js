@@ -5,10 +5,11 @@
 // Nunca se usa innerHTML con datos: todo el contenido va por textContent.
 // =====================================================================
 
-import * as C from "./admin-core.mjs?v=20261204-2";
+import * as C from "./admin-core.mjs?v=20261206-1";
 import * as LG from "./legal-ui.mjs?v=20261202-1";
 import { createSkanoConfig } from "./admin-skano.mjs?v=20261202-1";
 import { createMailService } from "./admin-mail.mjs?v=20261203-2";
+import { createDocControl } from "./admin-control.mjs?v=20261206-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText, ensureAppCheck } from "../judicial-firebase.mjs?v=20261204-2";
 
 const $ = (id) => document.getElementById(id);
@@ -188,8 +189,21 @@ $("actionForm").addEventListener("submit", (ev) => {
 
 const SK = createSkanoConfig({ el, api, toast, C, LG, openAction, $ });
 const MAIL = createMailService({ el, api, toast, C, openAction, $, put });
+// Control documental: reutiliza los flujos de emisión y revisión de la ficha
+// (primero abre la empresa correcta, para que la recarga posterior sea suya).
+const CTRL = createDocControl({
+  el, api, toast, C, LG, openAction, $, put,
+  openCompany: (id, o) => openCompany(id, o),
+  reviewLegal: async (c, d) => { await openCompany(c.company_id, { tab: "legal" }); return reviewLegal(c, d); },
+  issueLegal: async (c, d) => { await openCompany(c.company_id, { tab: "legal" }); return issueLegal(c, d); },
+});
 
-const TITLES = { overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO", skano: "CONFIGURACIÓN DE SKANO", mail: "SERVICIO DE CORREO" };
+const SIGNATURE_CHECKS = [
+  ["FIRMA_MANUSCRITA_ESCANEADA_REVISADA", "Firma manuscrita escaneada, revisada (no se considera validada)"],
+  ["FIRMA_ELECTRONICA_SIMPLE_REVISADA", "Firma electrónica simple, revisada"],
+  ["FIRMA_ELECTRONICA_AVANZADA_VERIFICADA", "Firma electrónica avanzada, certificado verificado"],
+];
+const TITLES = { control: "CONTROL DOCUMENTAL Y CONTRATOS", overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO", skano: "CONFIGURACIÓN DE SKANO", mail: "SERVICIO DE CORREO" };
 
 function navigate(view) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
@@ -202,6 +216,7 @@ function navigate(view) {
   if (view === "legal") loadLegalCenter();
   if (view === "skano") SK.load();
   if (view === "mail") MAIL.load();
+  if (view === "control") CTRL.load();
 }
 
 document.querySelectorAll(".nav-item").forEach((n) => n.addEventListener("click", () => navigate(n.dataset.view)));
@@ -891,10 +906,13 @@ async function reviewLegal(c, d) {
     eyebrow: "REVISIÓN LEGAL", title: `${{ APROBAR: "Aprobar", RECHAZAR: "Rechazar", CORREGIR: "Solicitar corrección" }[decision]}: ${d.title}`,
     submit: { APROBAR: "APROBAR", RECHAZAR: "RECHAZAR", CORREGIR: "SOLICITAR CORRECCIÓN" }[decision], danger: decision !== "APROBAR",
     reason: decision === "APROBAR" ? "optional" : "required", reasonLabel: decision === "APROBAR" ? "Observación*" : "Motivo (lo verá la empresa)*",
-    fields: decision === "APROBAR" ? [{ type: "checkbox", name: "confirm_verified", label: "Confirmo que revisé el archivo enviado, su firma y que corresponde a esta empresa." }] : [],
+    fields: decision === "APROBAR" ? [
+      { type: "checkbox", name: "confirm_verified", label: "Confirmo que revisé el archivo enviado, su firma y que corresponde a esta empresa." },
+      ...(d.mode === "FIRMA" ? [{ type: "select", name: "signature_check", label: "¿Cómo verificaste la firma?", options: SIGNATURE_CHECKS, value: "FIRMA_MANUSCRITA_ESCANEADA_REVISADA" }] : []),
+    ] : [],
     onSubmit: async (v) => {
       if (decision === "APROBAR" && v.confirm_verified !== true) throw new Error("Marca la confirmación de revisión antes de aprobar.");
-      await api("adminLegalAction", { action: "REVIEW", company_id: c.company_id, type: d.type, decision, reason: v.reason || undefined, confirm_verified: v.confirm_verified === true });
+      await api("adminLegalAction", { action: "REVIEW", company_id: c.company_id, type: d.type, decision, reason: v.reason || undefined, confirm_verified: v.confirm_verified === true, signature_check: v.signature_check || undefined });
       toast("Revisión registrada.");
       await reload();
     },
@@ -1137,17 +1155,34 @@ function renderDocBox(d) {
   const approvalBlocked = !k.test_only && !k.template_ready;
   const dl = k.company_downloads;
   if (ds === "PENDIENTE_REVISION") {
-    buttons.push(el("button", { class: "primary small", type: "button", disabled: approvalBlocked, title: approvalBlocked ? "Bloqueado: contrato real con plantilla pendiente" : "", onclick: () => openAction({
-      eyebrow: "REVISIÓN", title: "Aprobar contrato firmado", submit: "APROBAR · DEJAR VIGENTE", reason: "optional", reasonLabel: "Observación*",
-      text: k.test_only
-        ? "Contrato DE PRUEBA: al aprobar queda VIGENTE solo para probar el sistema en esta empresa. Sin validez contractual, sin cobro y sin alertas judiciales."
-        : "Al aprobar, el contrato queda VIGENTE y se habilitan los módulos y cupos contratados. Descarga y revisa el PDF firmado antes de aprobar.",
-      fields: [{ type: "checkbox", name: "confirm_verified", label: "Confirmo que revisé el PDF firmado, la identidad del firmante y que coincide con la versión emitida." }],
-      onSubmit: async (v) => {
-        if (v.confirm_verified !== true) throw new Error("Marca la confirmación de revisión antes de aprobar.");
-        await act(() => ({ action: "REVIEW", decision: "APROBAR", confirm_verified: true, reason: v.reason || undefined }), "Contrato aprobado: VIGENTE.")(v);
-      },
-    }) }, "APROBAR"));
+    buttons.push(el("button", { class: "primary small", type: "button", disabled: approvalBlocked, title: approvalBlocked ? "Bloqueado: contrato real con plantilla pendiente" : "", onclick: async () => {
+      // Diferencias verificables entre el PDF enviado y el recibido.
+      let diff = [];
+      try {
+        const ctl = await api("adminDocumentControl", { action: "COMPANY", company_id: k.company_id });
+        diff = ctl.items.find((i) => i.type === "CONTRATO_SERVICIOS")?.comparison?.notes || [];
+      } catch { /* sin comparación */ }
+      openAction({
+        eyebrow: "APROBACIÓN EXPLÍCITA", title: `Aprobar y habilitar el contrato ${k.code || ""}`, submit: "APROBAR · HABILITAR CONTRATO", reason: "required", reasonLabel: "Motivo de la aprobación (queda registrado)*",
+        text: [
+          k.test_only
+            ? "Contrato DE PRUEBA: al aprobar queda VIGENTE solo para probar el sistema en esta empresa. Sigue siendo DE PRUEBA: no se convierte en oficial."
+            : "Al aprobar, el contrato queda VIGENTE y se habilitan los módulos y cupos contratados.",
+          "Antes de habilitar se comprueban vigencia, productos, cupos y documentos obligatorios. Las alertas judiciales reales siguen bloqueadas.",
+          ...diff.map((n) => `• ${n}`),
+        ].join("\n"),
+        fields: [
+          { type: "checkbox", name: "confirm_verified", label: "Confirmo que revisé el PDF firmado, la identidad del firmante y que coincide con la versión emitida." },
+          { type: "select", name: "signature_check", label: "¿Cómo verificaste la firma?", options: SIGNATURE_CHECKS, value: "FIRMA_MANUSCRITA_ESCANEADA_REVISADA" },
+          { type: "text", name: "confirm_code", label: `Confirmación adicional: escribe el código del contrato (${k.code || "—"})` },
+        ],
+        onSubmit: async (v) => {
+          if (v.confirm_verified !== true) throw new Error("Marca la confirmación de revisión antes de aprobar.");
+          if (String(v.confirm_code || "").trim() !== k.code) throw new Error("El código escrito no coincide con el del contrato.");
+          await act(() => ({ action: "REVIEW", decision: "APROBAR", confirm_verified: true, confirm_code: String(v.confirm_code).trim(), signature_check: v.signature_check, reason: v.reason }), "Contrato aprobado: VIGENTE.")(v);
+        },
+      });
+    } }, "APROBAR"));
     buttons.push(el("button", { class: "danger small", type: "button", onclick: () => openAction({
       eyebrow: "REVISIÓN", title: "Rechazar contrato firmado", submit: "RECHAZAR", danger: true, reasonLabel: "Motivo del rechazo (lo verá la empresa)*",
       text: "La empresa podrá corregir y volver a cargar el PDF firmado.",
