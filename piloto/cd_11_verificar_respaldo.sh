@@ -34,7 +34,7 @@ for x in funciones_antes.txt instantanea_antes.json estado.env; do [ -s "$W/$TS/
 for z in $(for f in $EXISTENTES; do sha256sum "$W/$TS/$f.zip" | cut -c1-16; done | sort -u); do
   f=$(for g in $EXISTENTES; do [ "$(sha256sum "$W/$TS/$g.zip" | cut -c1-16)" = "$z" ] && echo $g; done | head -1)
   R=$W/rec_$z; mkdir -p $R && (cd $R && unzip -q "$W/$TS/$f.zip" && { npm ci --no-audit --no-fund --loglevel=error || npm install --no-audit --no-fund --loglevel=error; } >/dev/null 2>&1) || stop "no se pudo instalar $z"
-  (cd $R && GCLOUD_PROJECT=demo-skano-judicial FUNCTIONS_EMULATOR=true node -e 'const m=require("./index.js");const n=Object.keys(m);const want=process.argv[1].split(" ");console.log("RECUPERABLE zip",process.argv[2],"| exportaciones",n.length,"| contiene las 7:",want.every((w)=>n.includes(w)))' "$EXISTENTES" "$z") | tee -a "$LOG"
+  (cd $R && FIREBASE_CONFIG='{"projectId":"demo-skano-judicial","storageBucket":"demo-skano-judicial.appspot.com"}' GCLOUD_PROJECT=demo-skano-judicial FUNCTIONS_EMULATOR=true node -e 'const m=require("./index.js");const n=Object.keys(m);const want=process.argv[1].split(" ");console.log("RECUPERABLE zip",process.argv[2],"| exportaciones",n.length,"| contiene las 7:",want.every((w)=>n.includes(w)))' "$EXISTENTES" "$z") | tee -a "$LOG"
 done
 TOKEN=$(gcloud auth print-access-token)
 curl -s -H "Authorization: Bearer $TOKEN" "https://firebasehosting.googleapis.com/v1beta1/sites/$JUD/versions/fa1676bff5e99b06" | python3 -c 'import json,sys;d=json.load(sys.stdin);print("Hosting anterior disponible para reversión:",d.get("name","?").split("/")[-1],d.get("status"),"| archivos",d.get("fileCount"))' | tee -a "$LOG"
