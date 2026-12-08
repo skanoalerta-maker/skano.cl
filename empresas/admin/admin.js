@@ -10,6 +10,7 @@ import * as LG from "./legal-ui.mjs?v=20261202-1";
 import { createSkanoConfig } from "./admin-skano.mjs?v=20261202-1";
 import { createMailService } from "./admin-mail.mjs?v=20261203-2";
 import { createDocControl } from "./admin-control.mjs?v=20261206-1";
+import { createStatusCenter } from "./admin-estado.mjs?v=20261207-1";
 import { bootFirebase, signInWithSecondFactor, handleMfaRequired, signInErrorText, ensureAppCheck } from "../judicial-firebase.mjs?v=20261204-2";
 
 const $ = (id) => document.getElementById(id);
@@ -203,7 +204,7 @@ const SIGNATURE_CHECKS = [
   ["FIRMA_ELECTRONICA_SIMPLE_REVISADA", "Firma electrónica simple, revisada"],
   ["FIRMA_ELECTRONICA_AVANZADA_VERIFICADA", "Firma electrónica avanzada, certificado verificado"],
 ];
-const TITLES = { control: "CONTROL DOCUMENTAL Y CONTRATOS", overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO", skano: "CONFIGURACIÓN DE SKANO", mail: "SERVICIO DE CORREO" };
+const TITLES = { status: "ESTADO DE EMPRESAS", checklist: "LISTA DE VERIFICACIÓN EMPRESARIAL", control: "CONTROL DOCUMENTAL Y CONTRATOS", overview: "RESUMEN DE LA PLATAFORMA", companies: "EMPRESAS", company: "DETALLE DE EMPRESA", audit: "HISTORIAL DE ACTIVIDAD", legal: "CENTRO LEGAL Y CUMPLIMIENTO", skano: "CONFIGURACIÓN DE SKANO", mail: "SERVICIO DE CORREO" };
 
 function navigate(view) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
@@ -217,7 +218,12 @@ function navigate(view) {
   if (view === "skano") SK.load();
   if (view === "mail") MAIL.load();
   if (view === "control") CTRL.load();
+  if (view === "status") STATUS.load();
+  if (view === "checklist") STATUS.loadChecklist();
 }
+
+// Centro de Estado: diagnóstico automático por empresa (solo lectura).
+const STATUS = createStatusCenter({ el, api, C, $, put, openCompany: (id, o) => openCompany(id, o), navigate: (v) => navigate(v) });
 
 document.querySelectorAll(".nav-item").forEach((n) => n.addEventListener("click", () => navigate(n.dataset.view)));
 $("menuBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));

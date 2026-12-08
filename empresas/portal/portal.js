@@ -226,7 +226,7 @@ function fieldInput(f, value = "") {
 }
 
 // ------------------------------------------------------------ navegación
-const TITLES = { theft: "ENCARGOS POR ROBO", imports: "IMPORTACIONES ANTERIORES", documents: "DOCUMENTOS JUDICIALES", legal: "CENTRO LEGAL Y CUMPLIMIENTO", settings: "CONFIGURACIÓN EMPRESARIAL", home: "RESUMEN", vehicles: "VEHÍCULOS CON EMBARGO", review: "PENDIENTES DE REVISIÓN", vehicle: "DETALLE DEL VEHÍCULO", import: "IMPORTAR EXCEL", alerts: "ALERTAS Y DETECCIONES", users: "USUARIOS Y PERMISOS", contract: "CONTRATO Y CUPOS", audit: "HISTORIAL DE ACTIVIDAD", notifications: "CONFIGURACIÓN DE NOTIFICACIONES" };
+const TITLES = { status: "MI ESTADO", theft: "ENCARGOS POR ROBO", imports: "IMPORTACIONES ANTERIORES", documents: "DOCUMENTOS JUDICIALES", legal: "CENTRO LEGAL Y CUMPLIMIENTO", settings: "CONFIGURACIÓN EMPRESARIAL", home: "RESUMEN", vehicles: "VEHÍCULOS CON EMBARGO", review: "PENDIENTES DE REVISIÓN", vehicle: "DETALLE DEL VEHÍCULO", import: "IMPORTAR EXCEL", alerts: "ALERTAS Y DETECCIONES", users: "USUARIOS Y PERMISOS", contract: "CONTRATO Y CUPOS", audit: "HISTORIAL DE ACTIVIDAD", notifications: "CONFIGURACIÓN DE NOTIFICACIONES" };
 const LOADERS = {};
 let currentView = "home";
 
@@ -239,8 +239,12 @@ function navigate(view, arg) {
   LOADERS[view]?.(arg);
 }
 
+// «Mi estado»: diagnóstico simple de la propia empresa (calculado en el servidor).
+const STATUS_MENU = { view: "status", label: "Mi estado", icon: "◉", perm: "company.read" };
+
 function buildNav() {
-  const items = C.visibleMenu(S.perms).map((m) => el("button", { class: "nav-item", type: "button", dataset: { view: m.view }, onclick: () => navigate(m.view) }, el("span", {}, m.icon), m.label));
+  const menu = C.can(S.perms, STATUS_MENU.perm) ? [STATUS_MENU, ...C.visibleMenu(S.perms)] : C.visibleMenu(S.perms);
+  const items = menu.map((m) => el("button", { class: "nav-item", type: "button", dataset: { view: m.view }, onclick: () => navigate(m.view) }, el("span", {}, m.icon), m.label));
   $("nav").replaceChildren(...items);
 }
 $("menuBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));
@@ -279,6 +283,52 @@ function contractBanner(contract) {
 }
 
 // ------------------------------------------------------------ inicio
+// ------------------------------------------------------------ Mi estado
+// Solo la propia empresa, en lenguaje sencillo. Si la consulta falla se
+// informa "No pudimos verificar"; nunca se muestra un estado como disponible.
+const put = (node, ...kids) => node.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+const MY_TONE = { "SÍ": "on", "NO": "bad", "PARCIALMENTE": "pending", "NO VERIFICADO": "off" };
+LOADERS.status = async () => {
+  const v = $("view-status");
+  const refresh = el("button", { class: "secondary small", type: "button", onclick: () => LOADERS.status() }, "ACTUALIZAR ESTADO");
+  put(v, heading("MI EMPRESA", "Mi estado", refresh), el("p", { class: "muted" }, "Verificando…"));
+  let m;
+  try { m = await api("companyMyStatus"); } catch (err) {
+    put(v, heading("MI EMPRESA", "Mi estado", refresh), el("article", { class: "card my-verdict off", role: "alert" },
+      el("p", { class: "eyebrow" }, "¿MI EMPRESA ESTÁ LISTA PARA OPERAR?"), el("strong", { class: "my-verdict-value" }, "NO PUDIMOS VERIFICARLO"),
+      el("p", {}, "No fue posible consultar tu estado en este momento. Intenta actualizar en unos minutos."), el("small", { class: "muted" }, C.errorMessage(err))));
+    return;
+  }
+  const go = (a) => (a?.view ? el("button", { class: "primary small", type: "button", onclick: () => navigate(a.view) }, "IR") : null);
+  const list = (items, empty, render) => (items && items.length ? el("ul", { class: "file-list" }, ...items.map(render)) : el("p", { class: "muted" }, empty));
+  put(v,
+    heading("MI EMPRESA", "Mi estado", refresh),
+    el("article", { class: `card my-verdict ${MY_TONE[m.lista] || "off"}` },
+      el("p", { class: "eyebrow" }, "¿MI EMPRESA ESTÁ LISTA PARA OPERAR?"),
+      el("strong", { class: "my-verdict-value" }, m.lista),
+      el("p", {}, m.resumen),
+      m.siguiente_paso ? el("div", { class: "my-next" }, el("b", {}, "Siguiente paso: "), m.siguiente_paso.texto, go(m.siguiente_paso.accion)) : null,
+      el("small", { class: "muted" }, `Actualizado: ${C.formatDateTime(m.generated_at_ms)}`)),
+    el("div", { class: "my-grid" },
+      el("article", { class: "card" }, el("h2", {}, "Servicios"),
+        list(m.servicios, "Tu contrato no incluye servicios todavía.", (s) => el("li", {},
+          el("span", {}, el("b", {}, s.label), el("small", {}, s.detalle)), el("span", { class: `pill ${s.disponible ? "on" : "pending"}` }, s.estado)))),
+      el("article", { class: "card" }, el("h2", {}, "Lo que puedes hacer ahora"),
+        list(m.puedes_hacer_ahora, "Por ahora no hay acciones disponibles.", (x) => el("li", {}, el("span", {}, x.texto), go(x.accion))))),
+    el("div", { class: "my-grid" },
+      el("article", { class: "card" }, el("h2", {}, "Depende de ti"),
+        list(m.depende_de_ti, "Nada pendiente de tu parte.", (x) => el("li", {}, el("span", {}, x.texto), go(x.accion)))),
+      el("article", { class: "card" }, el("h2", {}, "Depende de SKANO"),
+        list(m.depende_de_skano, "Nada pendiente de SKANO.", (x) => el("li", {}, el("span", {}, x.texto))))),
+    m.documentos_por_enviar ? el("div", { class: "my-grid" },
+      el("article", { class: "card" }, el("h2", {}, "Documentos que debes enviar"),
+        list(m.documentos_por_enviar, "No tienes documentos pendientes.", (x) => el("li", {}, el("span", {}, x.title))),
+        m.documentos_por_enviar.length ? el("div", { class: "btn-row" }, go({ view: "legal" })) : null),
+      el("article", { class: "card" }, el("h2", {}, "En revisión por SKANO"),
+        list(m.documentos_en_revision_skano, "Nada en revisión.", (x) => el("li", {}, el("span", {}, x.title))),
+        el("p", { class: "muted small" }, "Subir un documento no lo aprueba: SKANO lo revisa y te avisa."))) : null);
+};
+
 LOADERS.home = async () => {
   const v = $("view-home");
   v.replaceChildren(el("p", { class: "muted" }, "Cargando…"));

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css?v=20261206-1">
+  <link rel="stylesheet" href="admin.css?v=20261207-1">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -56,6 +56,8 @@
       <nav aria-label="Secciones">
         <button class="nav-item active" data-view="overview" type="button"><span>◎</span>Resumen</button>
         <button class="nav-item" data-view="companies" type="button"><span>▦</span>Empresas</button>
+        <button class="nav-item" data-view="status" type="button"><span>◉</span>Estado de empresas</button>
+        <button class="nav-item" data-view="checklist" type="button"><span>☑</span>Lista de verificación</button>
         <button class="nav-item" data-view="control" type="button"><span>✓</span>Control documental</button>
         <button class="nav-item" data-view="legal" type="button"><span>§</span>Centro Legal</button>
         <button class="nav-item" data-view="skano" type="button"><span>⚙</span>Configuración de SKANO</button>
@@ -127,6 +129,10 @@
 
       <!-- Control documental y contratos (SUPERADMIN) -->
       <section class="view" id="view-control"></section>
+
+      <!-- Centro de Estado (diagnóstico automático) -->
+      <section class="view" id="view-status"></section>
+      <section class="view" id="view-checklist"></section>
 
       <!-- Centro Legal: bases legales y documentos -->
       <section class="view" id="view-legal"></section>
@@ -303,6 +309,6 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script type="module" src="admin.js?v=20261206-1"></script>
+  <script type="module" src="admin.js?v=20261207-1"></script>
 </body>
 </html>
