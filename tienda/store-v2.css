@@ -177,3 +177,8 @@ body.storefront .sx-thumbs{grid-row:1/3;align-self:start}
 body.storefront .sx-card .product-carousel-controls{gap:6px!important;padding:8px!important;flex-wrap:nowrap!important}
 body.storefront .sx-card .product-carousel-controls button{min-width:40px!important;min-height:44px!important;padding:6px 10px!important}
 @media(max-width:700px){body.storefront .sx-card .product-carousel-controls{flex-wrap:wrap!important}body.storefront .sx-card .sx-quick{display:none}}
+/* Corrección: la línea de la bolsa heredaba fondo blanco con texto claro (ilegible). */
+body.storefront .cart-line{background:var(--p1,#0a1220);border:1px solid var(--edge,#18304f);color:var(--ink,#f3f7ff);border-radius:14px}
+body.storefront .cart-line h3,body.storefront .cart-line p,body.storefront .cart-line>b{color:var(--ink,#f3f7ff)}
+body.storefront .cart-line p{color:var(--mut,#9fb2cd)}
+body.storefront .cart-line label{color:var(--mut,#9fb2cd)}

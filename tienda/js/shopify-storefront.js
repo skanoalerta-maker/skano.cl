@@ -71,7 +71,9 @@ export function mapProduct(node) {
     model: variant.title && variant.title !== 'Default Title' ? text(variant.title, 100) : '',
     price,
     description: text(node.description, 4000),
-    technicalSpecs: '',
+    technicalSpecs: specsOf(node),
+    warrantyMonths: intOf(node.garantia?.value, 1, 120),
+    shippingDays: intOf(node.despacho?.value, 1, 60),
     images,
     coverIndex: 0,
     imageUrl: images[0] || '',
@@ -82,13 +84,27 @@ export function mapProduct(node) {
   };
 }
 
+function intOf(v, min, max) { const n = Number.parseInt(v, 10); return Number.isInteger(n) && n >= min && n <= max ? n : null; }
+/** Especificaciones desde metacampo: texto multilínea "Clave: valor" o JSON {clave: valor}. */
+export function specsOf(node) {
+  const raw = text(node?.especificaciones?.value, 6000);
+  if (!raw) return '';
+  try { const o = JSON.parse(raw); if (o && typeof o === 'object' && !Array.isArray(o)) return Object.entries(o).slice(0, 40).map(([k, v]) => `${text(String(k), 60)}: ${text(String(v), 200)}`).join('\n'); } catch { /* texto plano */ }
+  return raw;
+}
+
 export function categoriesOf(products) {
   const map = new Map();
   for (const p of products) if (!map.has(p.category)) map.set(p.category, p.categoryName);
   return [...map].map(([id, name]) => ({id, name})).sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
+// Metacampos de ficha (namespace custom). Los llena el proceso de importación (Dropi u otro proveedor) en Shopify.
+// Si no existen, Shopify devuelve null y la ficha simplemente no muestra esa sección.
 const PRODUCT_FIELDS = `id handle title description productType vendor tags availableForSale
+  especificaciones: metafield(namespace: "custom", key: "especificaciones") { value }
+  garantia: metafield(namespace: "custom", key: "garantia_meses") { value }
+  despacho: metafield(namespace: "custom", key: "dias_despacho") { value }
   featuredImage { url }
   images(first: ${MAX_IMAGES}) { nodes { url } }
   variants(first: 10) { nodes { id title sku availableForSale price { amount currencyCode } compareAtPrice { amount currencyCode } } }`;
