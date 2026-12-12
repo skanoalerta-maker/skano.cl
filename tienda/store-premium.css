@@ -1,0 +1,79 @@
+/* SKANO Store — rediseño premium (DESARROLLO). Solo aplica con body.premium (?diseno=premium). */
+body.storefront.premium{--placa:#F4F5F1;--asfalto:#1B2229;--acero:#5B6670;--linea:#D5D9DC;--azul:#1F5FD6;--azul-h:#174CB0;--senal:#F5B700;--verde:#237A57;--rojo:#B3261E;
+  --display:'Barlow Condensed','Arial Narrow',sans-serif;--texto:'Atkinson Hyperlegible',system-ui,sans-serif;
+  background:var(--placa);color:var(--asfalto);font-family:var(--texto);font-size:17px;line-height:1.55}
+body.storefront.premium main{max-width:1240px;padding:0 32px 96px}
+body.storefront.premium .demo{background:var(--asfalto);color:#E6E8EA;border:0;letter-spacing:0;font-size:13px;text-transform:none}
+body.storefront.premium .demo span{color:#E6E8EA;letter-spacing:0;text-transform:none}
+body.storefront.premium header{background:#F4F5F1F2;border-bottom:1px solid var(--linea);color:var(--asfalto)}
+body.storefront.premium header .brand-word,body.storefront.premium header a{color:var(--asfalto)}
+body.storefront.premium #search input{background:#fff;border:1.5px solid var(--linea);color:var(--asfalto);border-radius:6px;font-family:var(--texto)}
+body.storefront.premium #search input::placeholder{color:var(--acero)}
+body.storefront.premium #search button{background:var(--asfalto);border-radius:0 6px 6px 0}
+body.storefront.premium nav#nav{background:var(--placa);border-bottom:1px solid var(--linea)}
+body.storefront.premium nav#nav a{color:var(--asfalto);text-transform:none;letter-spacing:0;border-radius:4px}
+body.storefront.premium :focus-visible{outline:3px solid var(--senal);outline-offset:2px}
+body.storefront.premium h1,body.storefront.premium h2,body.storefront.premium h3{font-family:var(--display);font-weight:700;letter-spacing:.005em;color:var(--asfalto);text-transform:none}
+
+/* Hero */
+.pr-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:56px;align-items:center;padding:72px 0 56px;border-bottom:1px solid var(--linea)}
+.pr-hero h1{font-size:clamp(44px,6.2vw,84px);line-height:.94;margin:0 0 22px;max-width:12ch}
+.pr-hero p{font-size:19px;max-width:46ch;color:#323B44;margin:0 0 32px}
+.pr-actions{display:flex;flex-wrap:wrap;gap:12px}
+.pr-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 22px;border-radius:6px;background:var(--azul);color:#fff!important;font-weight:700;text-decoration:none;font-size:16px;border:2px solid var(--azul)}
+.pr-btn:hover{background:var(--azul-h);border-color:var(--azul-h)}
+.pr-btn.alt{background:transparent;color:var(--asfalto)!important;border-color:var(--asfalto)}
+.pr-btn.alt:hover{background:var(--asfalto);color:#fff!important}
+
+/* La placa: elemento memorable */
+.pr-lector{position:relative;padding:34px;background:var(--asfalto);border-radius:10px}
+.pr-lector::before,.pr-lector::after{content:"";position:absolute;width:38px;height:38px;border:3px solid var(--senal)}
+.pr-lector::before{top:14px;left:14px;border-right:0;border-bottom:0}
+.pr-lector::after{bottom:14px;right:14px;border-left:0;border-top:0}
+.pr-placa{background:#FBFBF8;border:4px solid var(--asfalto);outline:3px solid #FBFBF8;border-radius:8px;padding:14px 22px 10px;text-align:center;box-shadow:0 0 0 7px var(--asfalto)}
+.pr-placa-top{display:flex;justify-content:space-between;font-family:var(--display);font-weight:600;font-size:15px;color:var(--asfalto)}
+.pr-placa-num{display:block;font-family:var(--display);font-weight:700;font-size:clamp(64px,9vw,118px);line-height:1;letter-spacing:.06em;color:var(--asfalto);margin:4px 0}
+.pr-lectura{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#C9CED3;font-size:14px}
+.pr-lectura b{color:#fff;font-weight:700}
+.pr-scan{position:absolute;left:48px;right:48px;top:50%;height:2px;background:var(--senal);opacity:.85;animation:pr-scan 2.6s ease-in-out 1 both}
+@keyframes pr-scan{0%{transform:translateY(-70px);opacity:0}25%{opacity:.9}100%{transform:translateY(70px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pr-scan{display:none}}
+
+/* Categorías como índice de texto, no tarjetas */
+.pr-indice{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));border-bottom:1px solid var(--linea)}
+.pr-indice a{display:flex;justify-content:space-between;align-items:baseline;padding:22px 4px;border-right:1px solid var(--linea);color:var(--asfalto);text-decoration:none;font-family:var(--display);font-size:26px;font-weight:600}
+.pr-indice a:last-child{border-right:0}
+.pr-indice a span{font-family:var(--texto);font-size:14px;color:var(--acero);font-weight:400}
+.pr-indice a:hover{color:var(--azul)}
+
+.pr-seccion{padding:56px 0 8px}
+.pr-seccion-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:24px}
+.pr-seccion-head h2{font-size:44px;margin:0}
+.pr-seccion-head a{color:var(--azul);font-weight:700}
+
+/* Tarjeta tipo ficha técnica */
+body.storefront.premium .products{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:28px 24px}
+.pr-card{display:flex;flex-direction:column;background:transparent;border:0}
+.pr-foto{position:relative;display:block;aspect-ratio:1/1;background:#fff;border:1px solid var(--linea);border-radius:8px;overflow:hidden}
+.pr-foto img{width:100%;height:100%;object-fit:contain;padding:18px}
+.pr-foto::before,.pr-foto::after{content:"";position:absolute;width:22px;height:22px;border:2px solid var(--azul);opacity:0;transition:opacity .15s}
+.pr-foto::before{top:10px;left:10px;border-right:0;border-bottom:0}
+.pr-foto::after{bottom:10px;right:10px;border-left:0;border-top:0}
+.pr-card:hover .pr-foto::before,.pr-card:hover .pr-foto::after,.pr-foto:focus-visible::before,.pr-foto:focus-visible::after{opacity:1}
+.pr-oferta{position:absolute;top:12px;right:12px;background:var(--senal);color:var(--asfalto);font-weight:700;font-size:13px;padding:3px 9px;border-radius:4px}
+.pr-card h3{font-size:24px;line-height:1.1;margin:14px 0 4px}
+.pr-card h3 a{color:var(--asfalto);text-decoration:none}
+.pr-card h3 a:hover{text-decoration:underline;text-underline-offset:3px}
+.pr-ref{font-size:14px;color:var(--acero);margin:0}
+.pr-precio{display:flex;align-items:baseline;gap:10px;margin:12px 0 14px}
+.pr-precio strong{font-family:var(--display);font-size:34px;font-weight:700}
+.pr-precio s{color:var(--acero);font-size:15px}
+.pr-estado{font-size:14px;font-weight:700;color:var(--verde)}
+.pr-estado.no{color:var(--rojo)}
+.pr-card .pr-add{margin-top:auto;width:100%;justify-content:center;padding:12px 16px;border-radius:6px;background:var(--asfalto);color:#fff;border:0;font-weight:700;font-size:15px;cursor:pointer;font-family:var(--texto)}
+.pr-card .pr-add:hover{background:var(--azul)}
+.pr-card .pr-add:disabled{background:var(--linea);color:var(--acero);cursor:not-allowed}
+
+body.storefront.premium .empty{background:#fff;border:1px dashed var(--linea);border-radius:8px;color:var(--asfalto)}
+body.storefront.premium footer{background:var(--asfalto);color:#E6E8EA}
+@media (max-width:860px){.pr-hero{grid-template-columns:1fr;gap:36px;padding:44px 0}.pr-indice a{border-right:0;border-bottom:1px solid var(--linea)}.pr-seccion-head h2{font-size:34px}body.storefront.premium main{padding:0 18px 72px}}
