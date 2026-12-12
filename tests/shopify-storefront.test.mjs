@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 const money = a => ({amount: a, currencyCode: 'CLP'});
 const node = (over = {}) => ({
   id: 'gid://shopify/Product/101', handle: 'gps-4g', title: 'GPS 4G homologado', description: 'Rastreador 4G',
-  productType: 'GPS vehicular', vendor: 'ChileTrack', tags: ['destacado'], availableForSale: true,
+  productType: 'GPS vehicular', vendor: 'ChileTrack', tags: ['destacado', 'skano-gps-200', 'dropi-4981'], availableForSale: true,
   featuredImage: {url: 'https://cdn.shopify.com/a.jpg'},
   images: {nodes: [{url: 'https://cdn.shopify.com/a.jpg'}, {url: 'https://evil.example/x.jpg'}, {url: 'https://cdn.shopify.com/b.jpg'}]},
   variants: {nodes: [{id: 'gid://shopify/ProductVariant/9', title: 'Default Title', sku: 'GPS-200', availableForSale: true, price: money('44990.0'), compareAtPrice: money('49990.0')}]},
@@ -18,7 +18,7 @@ test('mapea un producto Shopify al modelo de la tienda', () => {
   const p = mapProduct(node());
   assert.equal(p.id, 'sp101');
   assert.equal(p.price, 44990);
-  assert.equal(p.productCode, 'GPS-200');
+  assert.equal(p.productCode, 'GPS-200'); // código SKANO desde etiqueta, nunca el SKU del proveedor
   assert.equal(p.category, 'gps-vehicular');
   assert.equal(p.brand, 'ChileTrack');
   assert.equal(p.model, '');
@@ -123,9 +123,9 @@ test('checkout: bolsa vacía no llama a Shopify', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('configuración: apagado por defecto y modo de prueba solo con ?shopify=mock', () => {
-  assert.equal(SHOPIFY.enabled, false);
-  assert.equal(activeShopifyConfig(''), null);
+test('configuración: Shopify activo en lanzamiento y modo de prueba solo con ?shopify=mock', () => {
+  assert.equal(SHOPIFY.enabled, true);
+  assert.equal(activeShopifyConfig('').domain, 'a0d3ht-ba.myshopify.com');
   assert.equal(activeShopifyConfig('?shopify=mock').endpoint, 'https://mock.shop/api');
   // Nunca un token privado (Admin shpat_ / Storefront privado shpss_ / shpca_) en código público.
   assert.doesNotMatch(SHOPIFY.storefrontToken, /^shp(at|ss|ca|pa)_/);

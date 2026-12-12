@@ -2,7 +2,7 @@
 // el token de Storefront API es público (solo catálogo y carrito).
 // Mientras `enabled` sea false, la tienda sigue usando el catálogo de skano-store.
 export const SHOPIFY = Object.freeze({
-  enabled: false,
+  enabled: true,
   domain: 'a0d3ht-ba.myshopify.com',
   apiVersion: '2026-10',
   storefrontToken: '5016a8f7aa688c4c2a29e1c0757e60a1',

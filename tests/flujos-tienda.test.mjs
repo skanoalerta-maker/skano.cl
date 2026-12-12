@@ -11,7 +11,7 @@ const CFG = {endpoint: 'https://a0d3ht-ba.myshopify.com/api/2026-10/graphql.json
 const img = n => ({url: `https://cdn.shopify.com/s/files/1/0/${n}.jpg`});
 const prod = (n, title, type, sku, price, available = true, extra = {}) => ({
   id: `gid://shopify/Product/${n}`, handle: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), title,
-  description: `${title} — ficha de prueba`, productType: type, vendor: 'SKANO Store', tags: extra.tags || [],
+  description: `${title} — ficha de prueba`, productType: type, vendor: 'SKANO Store', tags: [...(extra.tags || []), `skano-${sku.toLowerCase()}`],
   availableForSale: available, featuredImage: img(n), images: {nodes: [img(n), img(n + 'b')]},
   variants: {nodes: [{id: `gid://shopify/ProductVariant/${n}1`, title: 'Default Title', sku, availableForSale: available,
     price: {amount: `${price}.0`, currencyCode: 'CLP'}, compareAtPrice: extra.compare ? {amount: `${extra.compare}.0`, currencyCode: 'CLP'} : null}]}});
@@ -115,9 +115,9 @@ test('seguridad: ningún archivo público de la tienda contiene credenciales adm
   }
 });
 
-test('modo producción apagado por defecto', async () => {
+test('modo producción: Shopify activo en la rama de lanzamiento', async () => {
   const {SHOPIFY, activeShopifyConfig} = await import('../tienda/js/shopify-config.js');
-  assert.equal(SHOPIFY.enabled, false);
-  assert.equal(activeShopifyConfig(''), null);
+  assert.equal(SHOPIFY.enabled, true);
+  assert.equal(activeShopifyConfig('').domain, 'a0d3ht-ba.myshopify.com');
   assert.ok(activeShopifyConfig('?shopify=preview'));
 });

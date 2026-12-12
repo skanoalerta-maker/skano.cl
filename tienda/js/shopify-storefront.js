@@ -64,7 +64,7 @@ export function mapProduct(node) {
     variantId: variant.id,
     handle: text(node.handle, 120),
     name: text(node.title, 120),
-    productCode: text(variant.sku, 40) || text(node.handle, 40),
+    productCode: (tags.find(t => t.startsWith('skano-')) || '').slice(6).toUpperCase() || text(node.handle, 40),
     category: slug(type) || 'productos',
     categoryName: type,
     brand: text(node.vendor, 100) || 'SKANO',
@@ -107,7 +107,7 @@ const PRODUCT_FIELDS = `id handle title description productType vendor tags avai
   despacho: metafield(namespace: "custom", key: "dias_despacho") { value }
   featuredImage { url }
   images(first: ${MAX_IMAGES}) { nodes { url } }
-  variants(first: 10) { nodes { id title sku availableForSale price { amount currencyCode } compareAtPrice { amount currencyCode } } }`;
+  variants(first: 10) { nodes { id title availableForSale price { amount currencyCode } compareAtPrice { amount currencyCode } } }`;
 
 const CART_FIELDS = `id checkoutUrl totalQuantity
   cost { subtotalAmount { amount currencyCode } totalAmount { amount currencyCode } }
