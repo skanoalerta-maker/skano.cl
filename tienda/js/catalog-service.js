@@ -1,4 +1,4 @@
-import {activeShopifyConfig} from './shopify-config.js';
+import {activeShopifyConfig,shopifyCheckoutEnabled} from './shopify-config.js';
 
 // Fuente única del catálogo público.
 // - Shopify activo (o ?shopify=mock): Storefront API de Shopify.
@@ -49,7 +49,7 @@ function observeFirebase(onState){
 /** Crea el carrito de Shopify con la bolsa y devuelve el enlace oficial de pago. */
 export async function startShopifyCheckout(cart,products){
  const config=activeShopifyConfig();
- if(!config)throw new Error('Compra no habilitada.');
+ if(!config||!shopifyCheckoutEnabled())throw new Error('Compra no habilitada.');
  const {createStorefront}=await import('./shopify-storefront.js');
  return createStorefront(config).createCheckout(cart,products);
 }

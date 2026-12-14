@@ -3,6 +3,9 @@
 // Mientras `enabled` sea false, la tienda sigue usando el catálogo de skano-store.
 export const SHOPIFY = Object.freeze({
   enabled: true,
+  // Compra cerrada: el catálogo es real, pero no se crea carrito ni se redirige al pago
+  // hasta resolver pagos, despachos y políticas. Activar solo con autorización.
+  checkoutEnabled: false,
   domain: 'a0d3ht-ba.myshopify.com',
   apiVersion: '2026-10',
   storefrontToken: '5016a8f7aa688c4c2a29e1c0757e60a1',
@@ -41,4 +44,11 @@ export function activeShopifyConfig(search = globalThis.location?.search || '') 
   if (mode === 'preview') return realConfig();
   if (!SHOPIFY.enabled) return null;
   return realConfig();
+}
+
+/** true solo si la tienda real tiene la compra habilitada (mock siempre permite probar el flujo). */
+export function shopifyCheckoutEnabled(search = globalThis.location?.search || '') {
+  const mode = new URLSearchParams(search).get('shopify');
+  if (mode === 'mock') return true;
+  return SHOPIFY.checkoutEnabled === true && !!activeShopifyConfig(search);
 }
