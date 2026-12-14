@@ -5,7 +5,7 @@ export const SHOPIFY = Object.freeze({
   enabled: true,
   // Compra cerrada: el catálogo es real, pero no se crea carrito ni se redirige al pago
   // hasta resolver pagos, despachos y políticas. Activar solo con autorización.
-  checkoutEnabled: false,
+  checkoutEnabled: true,
   domain: 'a0d3ht-ba.myshopify.com',
   apiVersion: '2026-10',
   storefrontToken: '5016a8f7aa688c4c2a29e1c0757e60a1',
