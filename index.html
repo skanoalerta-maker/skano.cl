@@ -467,6 +467,25 @@ body #skano-store{padding:0}#gift26{background:#06172d;color:white;padding:clamp
 @media(max-width:800px){#gift26 nav{grid-template-columns:1fr 1fr}#gift26 nav a{font-size:14px;padding:14px 10px}#ruta26 .shop26{font-size:12px;padding:0 10px}.fiestas26 .hero .hero-bg{background-position:70% center}.fiestas26 .hero .hero-bg:after{content:'';position:absolute;inset:0;background:#04132963}#gift26 .cover26{background-position:65% center;box-shadow:inset 0 0 0 600px #04152a55}}
 @media(prefers-reduced-motion:reduce){.run26,.fiestas26 .hero:after{animation:none!important}#ruta26 button,.run26 span[aria-hidden]{display:none}.run26 span{white-space:normal;font-size:13px}.run26{width:100%}}
 </style>
+<style>
+.hero .sk-brand-scan{display:none}
+.hero .scanner{display:grid;align-content:center;justify-items:center;gap:12px;opacity:1;z-index:5;height:280px;top:calc(50% - 140px);background:linear-gradient(180deg,#06162766,#031326e6);backdrop-filter:blur(3px);color:#eefaff;isolation:isolate}
+.scanner .demo-tag{font:700 10px/1.4 monospace;letter-spacing:.14em;color:#a0eeff}
+.scanner .ppu26{border:3px solid #142231;border-radius:8px;background:linear-gradient(#fff,#dde5ec);color:#101923;box-shadow:0 0 0 3px #fff,0 6px 24px #0006;padding:5px 15px 3px;font:900 clamp(28px,3vw,42px)/1.1 Arial,sans-serif;letter-spacing:.055em;text-align:center}
+.ppu26 i{display:block;font:800 10px/1.3 Arial;letter-spacing:.28em}
+.scanner .result26{font:700 16px/1.4 Arial;color:#78ffd5;text-align:center}
+.scanner .scanline{animation:none;opacity:0;z-index:2;pointer-events:none;height:2px}
+.scanner .scanline:before{content:"";position:absolute;inset:-36px 0 0;background:linear-gradient(transparent,#00eaff55)}
+.scanner .sound26{cursor:pointer;border:1px solid #8de3ff85;border-radius:20px;background:#051b31;color:#fff;font:600 13px Arial;padding:10px 16px}
+.scanner .sound26:hover{background:#135679}
+.scanner.busy26 .scanline{animation:beam26 1.7s ease-in-out both}
+.scanner.busy26 .ppu26{animation:plate26 1.7s both}
+.scanner.busy26 .result26{color:#a7e9ff}
+@keyframes beam26{0%{top:10%;opacity:0}18%{opacity:1}85%{opacity:1}100%{top:68%;opacity:0}}
+@keyframes plate26{0%{opacity:0;transform:scale(.92);filter:blur(6px)}60%{opacity:1;filter:blur(1px)}100%{filter:none;transform:scale(1)}}
+@media(max-width:1050px){.hero:has(.scanner){height:auto;min-height:0;padding:75px 0 92px}.hero .hero-inner{display:flex;flex-direction:column;align-items:stretch;gap:28px}.hero .scanner{position:relative;inset:auto;width:min(100%,420px);height:238px;align-self:center}.hero .hero-copy{padding-top:0}}
+@media(prefers-reduced-motion:reduce){.hero .scanner *{animation:none!important}}
+</style>
 </head>
 
 
@@ -734,22 +753,44 @@ if(document.documentElement.classList.contains('fiestas26')){
 
 
     <div
-      class="scanner"
-      aria-hidden="true"
-    >
-
-      <span class="corner a"></span>
-      <span class="corner b"></span>
-      <span class="corner c"></span>
-      <span class="corner d"></span>
-
+      class="scanner" role="group" aria-label="Demostración del lector de patentes">
+      <span class="corner a"></span><span class="corner b"></span><span class="corner c"></span><span class="corner d"></span>
       <div class="scanline"></div>
-
-      <small>
-        SKANO // VISIÓN EN TERRENO
-      </small>
-
+      <div class="demo-tag">LECTOR SKANO · DEMO</div>
+      <div class="ppu26" aria-label="Patente de ejemplo SK AN 26">SK·AN·26<i>CHILE</i></div>
+      <div class="result26" role="status">SKANO, vehículo detectado</div>
+      <button class="sound26" type="button">▶ Escanear con voz</button>
     </div>
+    <script>
+    (function(){
+      const box=document.querySelector('.hero .scanner'),status=box.querySelector('.result26'),button=box.querySelector('button');
+      const voice='speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+      let timer;
+      function scan(audio){
+        clearTimeout(timer);
+        box.classList.remove('busy26');
+        void box.offsetWidth;
+        box.classList.add('busy26');
+        status.textContent='Leyendo patente…';
+        timer=setTimeout(()=>{
+          box.classList.remove('busy26');
+          status.textContent='SKANO, vehículo detectado';
+          if(audio && voice){
+            const line=new SpeechSynthesisUtterance(status.textContent);
+            line.lang='es-CL';
+            const voices=speechSynthesis.getVoices();
+            line.voice=voices.find(v=>v.lang==='es-CL')||voices.find(v=>v.lang.startsWith('es'))||null;
+            line.onerror=()=>{button.textContent='Repetir escaneo · voz no disponible'};
+            speechSynthesis.speak(line);
+          }
+        },reduced.matches?100:1700);
+      }
+      if(!voice)button.textContent='▶ Repetir escaneo';
+      button.onclick=()=>scan(true);
+      if(!reduced.matches)scan(false);
+    })();
+    </script>
 
   </div>
 
@@ -2207,4 +2248,3 @@ if(document.documentElement.classList.contains('fiestas26')){
 </body>
 
 </html>
-
