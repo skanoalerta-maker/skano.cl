@@ -254,8 +254,8 @@
       background:
         linear-gradient(
           to top,
-          rgba(2,8,18,.95), rgba(2,8,18,.74) 21%,
-          transparent 48%
+          rgba(2,8,18,.75),
+          transparent 40%
         );
     }
 
@@ -549,7 +549,7 @@ if(Date.now()<Date.parse('2027-01-07T00:00:00-03:00'))document.documentElement.c
 @media(max-width:420px){#skano-store.sale28 nav{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#p28 *{animation:none!important;transition:none!important}#p28 .motion28{display:none}}
 </style>
-<style>@media(max-width:600px){#mi-barrio-seguro-home .mbs-home-main-image img{aspect-ratio:3/2;height:auto;min-height:0}#mi-barrio-seguro-home .mbs-home-caption{position:relative;inset:auto;padding:16px}}</style></head>
+</head>
 
 
 <body>
@@ -1455,12 +1455,14 @@ for(const link of root.querySelectorAll('[data-photo]')){
 
       <div class="mbs-home-main-image">
 
-        
+        <span class="mbs-home-badge">
+          TECNOLOGÍA SKANO
+        </span>
 
 
         <img
-          src="/barrio-skano.webp"
-          alt="Cámara en un poste frente a un vehículo que circula por una calle residencial"
+          src="/barrio-auto.png"
+          alt="Mi Barrio Seguro de SKANO"
           loading="lazy"
         >
 
@@ -1482,7 +1484,23 @@ for(const link of root.querySelectorAll('[data-photo]')){
 
 
 
-      
+      <div class="mbs-camera-card">
+
+        <img
+          src="/assets/mi-barrio-seguro/camara-skano.png"
+          alt="Cámara integrada por SKANO"
+          loading="lazy"
+        >
+
+        <small>
+          INTEGRACIÓN VEHICULAR
+        </small>
+
+        <b>
+          Cámara conectada a SKANO
+        </b>
+
+      </div>
 
     </div>
 
