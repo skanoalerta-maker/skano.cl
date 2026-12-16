@@ -480,7 +480,7 @@ if(Date.now()<Date.parse('2027-01-07T00:00:00-03:00'))document.documentElement.c
 </style>
 <style>
 .hero .sk-brand-scan{display:none}
-.hero .scanner{display:grid;align-content:center;justify-items:center;gap:12px;opacity:1;z-index:5;height:280px;top:calc(50% - 140px);background:linear-gradient(180deg,#06162766,#031326e6);backdrop-filter:blur(3px);color:#eefaff;isolation:isolate}
+.hero .scanner{display:grid;align-content:center;justify-items:center;gap:12px;opacity:1;z-index:5;height:280px;top:calc(50% - 140px);background:transparent;backdrop-filter:none;box-shadow:none;border:0;overflow:hidden;color:#eefaff;isolation:isolate}
 .scanner .demo-tag{font:700 10px/1.4 monospace;letter-spacing:.14em;color:#a0eeff}
 .scanner .ppu26{border:3px solid #142231;border-radius:8px;background:linear-gradient(#fff,#dde5ec);color:#101923;box-shadow:0 0 0 3px #fff,0 6px 24px #0006;padding:5px 15px 3px;font:900 clamp(28px,3vw,42px)/1.1 Arial,sans-serif;letter-spacing:.055em;text-align:center}
 .ppu26 i{display:block;font:800 10px/1.3 Arial;letter-spacing:.28em}
@@ -489,11 +489,14 @@ if(Date.now()<Date.parse('2027-01-07T00:00:00-03:00'))document.documentElement.c
 .scanner .scanline:before{content:"";position:absolute;inset:-36px 0 0;background:linear-gradient(transparent,#00eaff55)}
 .scanner .sound26{cursor:pointer;border:1px solid #8de3ff85;border-radius:20px;background:#051b31;color:#fff;font:600 13px Arial;padding:10px 16px}
 .scanner .sound26:hover{background:#135679}
-.scanner.busy26 .scanline{animation:beam26 1.7s ease-in-out both}
-.scanner.busy26 .ppu26{animation:plate26 1.7s both}
-.scanner.busy26 .result26{color:#a7e9ff}
-@keyframes beam26{0%{top:10%;opacity:0}18%{opacity:1}85%{opacity:1}100%{top:68%;opacity:0}}
-@keyframes plate26{0%{opacity:0;transform:scale(.92);filter:blur(6px)}60%{opacity:1;filter:blur(1px)}100%{filter:none;transform:scale(1)}}
+.hero .scanner .scanline{position:absolute;left:2%;width:96%;background:#93ffff;box-shadow:0 0 10px #00eaff;transform:none}
+.scanner :is(.demo-tag,.result26){background:#001429bf;padding:4px 11px;border-radius:18px}
+.scanner .sound26{background:#051b31bb}
+.scanner.busy26 .scanline{animation:beam26 3s linear both}
+.scanner.busy26 .ppu26{animation:plate26 3s linear both}
+.scanner.busy26 :is(.demo-tag,.result26,.sound26){opacity:0;pointer-events:none}
+@keyframes beam26{0%,14%{top:1%;opacity:0}16%,98%{opacity:1}100%{top:99%;opacity:0}}
+@keyframes plate26{0%,14%{opacity:0;filter:blur(15px)}55%{opacity:.74;filter:blur(4px)}100%{opacity:1;filter:none}}
 @media(max-width:1050px){.hero:has(.scanner){height:auto;min-height:0;padding:75px 0 92px}.hero .hero-inner{display:flex;flex-direction:column;align-items:stretch;gap:28px}.hero .scanner{position:relative;inset:auto;width:min(100%,420px);height:238px;align-self:center}.hero .hero-copy{padding-top:0}}
 @media(prefers-reduced-motion:reduce){.hero .scanner *{animation:none!important}}
 </style>
@@ -820,7 +823,7 @@ if(document.documentElement.classList.contains('fiestas26')){
       <span class="corner a"></span><span class="corner b"></span><span class="corner c"></span><span class="corner d"></span>
       <div class="scanline"></div>
       <div class="demo-tag">LECTOR SKANO · DEMO</div>
-      <div class="ppu26" aria-label="Patente de ejemplo SK AN 26">SK·AN·26<i>CHILE</i></div>
+      <div class="ppu26" aria-label="Patente de ejemplo SKANO26">SKANO26<i>CHILE</i></div>
       <div class="result26" role="status">SKANO, vehículo detectado</div>
       <button class="sound26" type="button">▶ Escanear con voz</button>
     </div>
@@ -829,13 +832,13 @@ if(document.documentElement.classList.contains('fiestas26')){
       const box=document.querySelector('.hero .scanner'),status=box.querySelector('.result26'),button=box.querySelector('button');
       const voice='speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
       const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-      let timer;
+      let timer,repeat;
       function scan(audio){
-        clearTimeout(timer);
+        clearTimeout(timer);clearTimeout(repeat);
         box.classList.remove('busy26');
         void box.offsetWidth;
         box.classList.add('busy26');
-        status.textContent='Leyendo patente…';
+        if(audio)status.textContent='Leyendo patente…';
         timer=setTimeout(()=>{
           box.classList.remove('busy26');
           status.textContent='SKANO, vehículo detectado';
@@ -847,11 +850,19 @@ if(document.documentElement.classList.contains('fiestas26')){
             line.onerror=()=>{button.textContent='Repetir escaneo · voz no disponible'};
             speechSynthesis.speak(line);
           }
-        },reduced.matches?100:1700);
+                  repeat=setTimeout(loop, audio?5000:2600);
+        },reduced.matches?100:3000);
       }
       if(!voice)button.textContent='▶ Repetir escaneo';
       button.onclick=()=>scan(true);
-      if(!reduced.matches)scan(false);
+      function loop(){
+        if(reduced.matches||document.hidden||box.matches(':focus-within')||box.getBoundingClientRect().bottom<0){
+          repeat=setTimeout(loop,1000);return;
+        }
+        scan(false);
+      }
+      button.addEventListener('click',()=>{if(button.matches(':focus:not(:focus-visible)'))button.blur()});
+      loop();
     })();
     </script>
 
