@@ -552,7 +552,32 @@ if(Date.now()<Date.parse('2027-01-07T00:00:00-03:00'))document.documentElement.c
 @media(max-width:420px){#skano-store.sale28 nav{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#p28 *{animation:none!important;transition:none!important}#p28 .motion28{display:none}}
 </style>
-</head>
+<style>
+#skano{background:white;padding:44px 0 64px;scroll-margin-top:85px;color:#081732;font-family:Manrope,Arial,sans-serif}
+.ecoWrap{width:min(94%,1360px);margin:auto}
+.ecoPort{padding:4% 0 5% 2%;background:linear-gradient(90deg,white 38%,transparent 61%),url(/eco-puerto.webp) right center/61% auto no-repeat}
+.ecoPort div{color:#056ada;font-weight:800;letter-spacing:.2em;font-size:13px}
+.ecoPort div:before{content:"";display:inline-block;width:36px;height:2px;background:currentColor;vertical-align:middle;margin-right:15px}
+#ecoTitle{font:800 min(4.8vw,70px)/1.04 Manrope,Arial,sans-serif;letter-spacing:-.06em;margin:24px 0 0;color:#061323}
+#ecoTitle span{color:#0574ee}
+.ecoGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start;margin-top:12px}
+.ecoGrid details{background:#f1f6fb;border-radius:15px;overflow:hidden}
+.ecoGrid summary{cursor:pointer;position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;min-height:clamp(210px,17vw,245px);padding:20px;color:white;background:#07182e;list-style:none}
+.ecoGrid summary::-webkit-details-marker{display:none}
+.ecoGrid summary img,.ecoGrid summary:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .55s ease}
+.ecoGrid summary{overflow:hidden}
+.ecoGrid summary:before{content:"";background:linear-gradient(transparent 25%,#03132768 51%,#031327fa);z-index:-1}
+.ecoGrid summary:after{content:"↗";position:absolute;right:16px;top:10px;font:30px Arial;text-shadow:0 1px 6px #000;transition:transform .3s}
+.ecoGrid details[open] summary:after{content:"−"}
+.ecoGrid summary:focus-visible{outline:3px solid #55eaff;outline-offset:-5px}
+.ecoGrid strong{font-size:clamp(23px,2vw,32px);letter-spacing:-.04em}
+.ecoGrid span{font-size:clamp(14px,1.14vw,17px);line-height:1.4}
+.ecoGrid details div{padding:20px;font-size:16px;line-height:1.55}
+.ecoGrid a{display:block;color:#0058bf;font-weight:800;margin-top:12px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.ecoGrid summary:hover img{transform:scale(1.065)}.ecoGrid summary:hover:after{transform:translate(3px,-3px)}}
+@media(max-width:980px){.ecoGrid{grid-template-columns:repeat(2,1fr)}.ecoPort{background-size:100% 100%,61% 100%}}
+@media(max-width:650px){.ecoGrid{grid-template-columns:1fr}.ecoPort{padding:10px 0 33vw;background:linear-gradient(white 0%,white 43%,transparent 68%),url(/eco-puerto.webp) center bottom/100% auto no-repeat}#ecoTitle{font-size:9vw;margin-top:14px}.ecoPort div{font-size:11px}}
+</style></head>
 
 
 <body>
@@ -1078,60 +1103,16 @@ if(document.documentElement.classList.contains('fiestas26')){
 <!-- ECOSISTEMA -->
 <!-- ===================================================== -->
 
-<section
-  class="ecosystem"
-  id="skano"
->
-
-  <div class="shell">
-
-    <span class="eyebrow">
-      NO SOMOS SOLO UNA APP
-    </span>
-
-    <h2>
-      SKANO comenzó en un teléfono.<br>
-      <em>Nuestra visión va mucho más lejos.</em>
-    </h2>
-
-
-    <div class="eco-line">
-
-      <article>
-        <b>01</b>
-        <span>CIUDADANOS</span>
-      </article>
-
-      <article>
-        <b>02</b>
-        <span>INSTITUCIONES</span>
-      </article>
-
-      <article>
-        <b>03</b>
-        <span>EMPRESAS</span>
-      </article>
-
-      <article>
-        <b>04</b>
-        <span>PARQUÍMETROS</span>
-      </article>
-
-      <article>
-        <b>05</b>
-        <span>TRANSPORTE</span>
-      </article>
-
-      <article>
-        <b>06</b>
-        <span>INTEGRACIONES</span>
-      </article>
-
-    </div>
-
-  </div>
-
-</section>
+<section id="skano" aria-labelledby="ecoTitle">
+<div class="ecoWrap"><div class="ecoPort"><div>ECOSISTEMA SKANO</div><h2 id="ecoTitle">Seguridad vehicular<br><span>en una sola red.</span></h2></div>
+<div class="ecoGrid">
+<details name="ecosistema"><summary><img src="/eco-1.webp" alt="" loading="lazy"><strong>Ciudadanos</strong><span>Registra tu vehículo y recibe alertas.</span></summary><div>Con la app SKANO puedes registrar tu vehículo y colaborar en la búsqueda de vehículos reportados. <a href="https://play.google.com/store/apps/details?id=cl.skano.app">Ver en Google Play →</a></div></details>
+<details name="ecosistema"><summary><img src="/eco-2.webp" alt="" loading="lazy"><strong>Instituciones</strong><span>Coordina la búsqueda de vehículos.</span></summary><div>Consulta cómo acreditar a tu equipo para gestionar encargos y coordinar la búsqueda desde el portal institucional. <a href="#contacto">Contactar a SKANO →</a></div></details>
+<details name="ecosistema"><summary><img src="/eco-3.webp" alt="" loading="lazy"><strong>Empresas</strong><span>Gestiona los vehículos de tu empresa.</span></summary><div>Organiza tu cartera de vehículos y consulta las opciones de acceso para los operadores de tu empresa. <a href="/planes/empresas/">Ver planes →</a></div></details>
+<details name="ecosistema"><summary><img src="/eco-4.webp" alt="" loading="lazy"><strong>Parquímetros</strong><span>Consulta los registros de estacionamiento.</span></summary><div>Cuéntanos dónde operas y cuántos vehículos recibes para evaluar la lectura de patentes en tus estacionamientos. <a href="#contacto">Contactar a SKANO →</a></div></details>
+<details name="ecosistema"><summary><img src="/eco-5.webp" alt="" loading="lazy"><strong>Transporte</strong><span>Solicita asistencia en ruta.</span></summary><div>Consulta cómo incorporar a tu asociación de transportistas al proyecto de asistencia en ruta. <a href="#contacto">Contactar a SKANO →</a></div></details>
+<details name="ecosistema"><summary><img src="/eco-6.webp" alt="" loading="lazy"><strong>Integraciones</strong><span>Conecta cámaras y lectores de patentes.</span></summary><div>Conoce cómo se usa la lectura de patentes en los accesos de una comunidad. <a href="/mi-barrio-seguro/">Ver Mi Barrio Seguro →</a></div></details>
+</div></div></section>
 
 <!-- ===================================================== -->
 <!-- RED SKANO -->
