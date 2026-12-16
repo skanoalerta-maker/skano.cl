@@ -522,7 +522,7 @@ if(Date.now()<Date.parse('2027-01-07T00:00:00-03:00'))document.documentElement.c
 #p28 .enter28:hover,#p28 .enter28:focus-visible{background:#ffe5a4;box-shadow:0 0 32px #ffc96966}
 #p28 .msg28{font-size:max(12px,1.05cqw);min-height:3.1cqw;color:#ffde97;display:flex;align-items:center}
 #p28 .date28{margin-top:1.6cqw;font-size:max(13px,1.55cqw)}
-#p28 .ribbon28{position:absolute;top:6.4cqw;right:-8cqw;width:39cqw;text-align:center;transform:rotate(34deg);padding:1.4cqw 0;font-size:2.3cqw;letter-spacing:.07em;font-weight:800;border-block:2px solid #ecc477;background:linear-gradient(105deg,transparent 33%,#ffffff36 50%,transparent 67%) 100% 0/300% 100%,linear-gradient(#ba1530,#77041c);box-shadow:0 6px 16px #0007;animation:shine28 7s infinite}
+#p28 .ribbon28{position:absolute;top:5.5cqw;right:-13.5cqw;width:48cqw;text-align:center;transform:rotate(34deg);padding:1.4cqw 0;font-size:2.3cqw;letter-spacing:.07em;font-weight:800;border-block:2px solid #ecc477;background:linear-gradient(105deg,transparent 33%,#ffffff36 50%,transparent 67%) 100% 0/300% 100%,linear-gradient(#ba1530,#77041c);box-shadow:0 6px 16px #0007;animation:shine28 7s infinite}
 @keyframes shine28{0%,50%{background-position:100% 0}90%,100%{background-position:0 0}}
 #p28 .snow28,#p28 .gold28{position:absolute;inset:0;pointer-events:none;z-index:-1}
 #p28 .snow28 i{position:absolute;top:-10px;width:var(--d);height:var(--d);background:white;border-radius:50%;box-shadow:0 0 5px #fff9;animation:fall28 var(--t) linear infinite;animation-delay:var(--delay)}
@@ -544,7 +544,7 @@ if(Date.now()<Date.parse('2027-01-07T00:00:00-03:00'))document.documentElement.c
 #p28 .coupon28,#p28 .enter28{font-size:4.6cqw;min-height:48px;gap:5cqw;padding:3cqw 6cqw}
 #p28 .msg28{min-height:23px}
 #p28 .date28{margin-top:4cqw}
-#p28 .ribbon28{font-size:3.6cqw;width:56cqw;right:-12cqw;top:9cqw;padding:2cqw 0}
+#p28 .ribbon28{font-size:3.6cqw;width:70cqw;right:-19cqw;top:9cqw;padding:2cqw 0}
 }
 @media(max-width:420px){#skano-store.sale28 nav{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#p28 *{animation:none!important;transition:none!important}#p28 .motion28{display:none}}
@@ -1153,7 +1153,7 @@ if(document.documentElement.classList.contains('fiestas26')){
 <div class="date28">Válido hasta el 31 de diciembre</div>
 </div>
 <div class="ribbon28" aria-hidden="true">NAVIDAD10</div>
-<button type="button" class="motion28" aria-label="Pausar animación">Ⅱ</button>
+<button type="button" class="motion28" aria-label="Pausar animación"><svg viewBox="0 0 16 16"><path d="M5 2v12M11 2v12"/></svg></button>
 </div>
 <script>
 (()=>{
@@ -1169,7 +1169,7 @@ const dot=document.createElement('i'),speed=9+Math.random()*13;
 dot.style.cssText='left:'+Math.random()*100+'%;--d:'+(1+Math.random()*2.8)+'px;--t:'+speed+'s;--delay:-'+Math.random()*speed+'s';snow.append(dot)
 }
 const still=()=>p.classList.contains('still28')||document.documentElement.classList.contains('paused26')||matchMedia('(prefers-reduced-motion: reduce)').matches;
-motion.onclick=()=>{const off=p.classList.toggle('still28');motion.textContent=off?'▶':'Ⅱ';motion.setAttribute('aria-label',off?'Reanudar animación':'Pausar animación');img.style.transform=''};
+motion.onclick=()=>{const off=p.classList.toggle('still28');motion.querySelector('path').setAttribute('d',off?'M4 2L14 8 4 14Z':'M5 2v12M11 2v12');motion.setAttribute('aria-label',off?'Reanudar animación':'Pausar animación');img.style.transform=''};
 p.onpointermove=e=>{if(e.pointerType!=='mouse'||still()||innerWidth<761)return;const r=p.getBoundingClientRect();img.style.transform='translate('+((e.clientX-r.left)/r.width-.5)*2+'%,'+((e.clientY-r.top)/r.height-.5)*2+'%)'};
 p.onpointerleave=()=>img.style.transform='';
 p.querySelector('.coupon28').onclick=async()=>{
