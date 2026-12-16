@@ -567,8 +567,8 @@ if(Date.now()<Date.parse('2027-01-07T00:00:00-03:00'))document.documentElement.c
 .ecoGrid summary img,.ecoGrid summary:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .55s ease}
 .ecoGrid summary{overflow:hidden}
 .ecoGrid summary:before{content:"";background:linear-gradient(transparent 25%,#03132768 51%,#031327fa);z-index:-1}
-.ecoGrid summary:after{content:"↗";position:absolute;right:16px;top:10px;font:30px Arial;text-shadow:0 1px 6px #000;transition:transform .3s}
-.ecoGrid details[open] summary:after{content:"−"}
+.ecoGrid summary:after{content:"";position:absolute;right:19px;top:19px;width:17px;height:17px;border-top:2px solid white;border-right:2px solid white;background:linear-gradient(135deg,transparent 45%,white 46% 54%,transparent 55%);filter:drop-shadow(0 1px 3px #000);transition:transform .3s}
+.ecoGrid details[open] summary:after{border-right:none;background:none;top:27px}
 .ecoGrid summary:focus-visible{outline:3px solid #55eaff;outline-offset:-5px}
 .ecoGrid strong{font-size:clamp(23px,2vw,32px);letter-spacing:-.04em}
 .ecoGrid span{font-size:clamp(14px,1.14vw,17px);line-height:1.4}
