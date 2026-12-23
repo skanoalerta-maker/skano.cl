@@ -1,0 +1,31 @@
+.directory-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.directory-tabs button{padding:11px 16px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--muted);font-size:.78rem;font-weight:800}
+.directory-tabs button.active{color:var(--white);background:#102c50;border-color:var(--cyan)}
+.directory-tabs button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.directory-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;margin-bottom:15px}
+.directory-actions{flex-wrap:wrap;white-space:normal}
+.directory-dialog{width:min(760px,calc(100% - 24px))}
+.directory-dialog .modal-card{max-height:calc(100vh - 40px);overflow:auto}
+.directory-dialog .decision-actions{margin-top:20px}
+.directory-dialog .span-2{grid-column:1/-1}
+.permission-groups{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.permission-groups fieldset{margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
+.permission-groups fieldset:first-child{grid-column:1/-1}
+.permission-groups legend{padding:0 6px;color:var(--cyan);font-size:.72rem;font-weight:800}
+.permission-option{display:flex;align-items:flex-start;gap:9px;padding:6px 0;font-weight:600;cursor:pointer}
+.permission-option input{width:auto;flex:none;margin-top:2px}
+.permission-option:has(input:disabled){opacity:.5;cursor:not-allowed}
+.history-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.history-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:rgba(4,19,39,.65);font-size:.78rem}
+.history-list strong{font-size:.82rem}
+.history-list span{grid-column:1/-1;color:#cbd9e9}
+.history-list time{grid-column:2;grid-row:1;color:var(--muted);font-size:.72rem}
+.history-list p{grid-column:1/-1;margin:2px 0 0;color:var(--muted);overflow-wrap:anywhere}
+.record-history,.unit-evidence{grid-column:1/-1}
+.unit-evidence-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.unit-evidence-grid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.toolbar:has(#vehicleUnitFilter:not([hidden])){grid-template-columns:minmax(200px,1fr) 180px 220px 170px 48px}
+@media(max-width:900px){.toolbar:has(#vehicleUnitFilter:not([hidden])){grid-template-columns:1fr 1fr}}
+@media(max-width:650px){.directory-bar,.permission-groups{grid-template-columns:1fr}.history-list li{grid-template-columns:1fr}.history-list time{grid-column:1;grid-row:auto}}
+.directory-actions .text-button:not(.danger-text){color:var(--cyan)}
+@media(min-width:901px){[data-panel="vehicles"] .toolbar:not(:has(#vehicleUnitFilter:not([hidden]))){grid-template-columns:minmax(200px,1fr) 200px 200px 48px}}

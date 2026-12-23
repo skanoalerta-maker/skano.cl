@@ -30,18 +30,89 @@ export function isValidInstitutional(userProfile, officerProfile) {
   );
 }
 
+// Funcionario habilitado por SKANO para usar solo el portal web. La ficha
+// la entrega el servidor (getPortalOfficerSession); si existe, gobierna el
+// acceso de la cuenta: suspendida o revocada no entra por otra vía.
+export function isValidPortalOfficer(portalOfficer) {
+  return Boolean(portalOfficer?.profile?.uid && portalOfficer.profile.unit_id);
+}
+
 export function authorizeOperationsSession(
   claims,
   staffProfile,
   adminProfile,
   userProfile,
-  officerProfile
+  officerProfile,
+  portalOfficer = null
 ) {
-  return (
-    isValidOperationsStaff(claims, staffProfile) ||
-    isValidAdmin(adminProfile) ||
-    isValidInstitutional(userProfile, officerProfile)
-  );
+  if (isValidOperationsStaff(claims, staffProfile) || isValidAdmin(adminProfile)) return true;
+  if (portalOfficer?.profile || portalOfficer?.denied) return isValidPortalOfficer(portalOfficer);
+  return isValidInstitutional(userProfile, officerProfile);
+}
+
+export function portalOfficerSessionProfile(portalOfficer) {
+  const profile = portalOfficer.profile;
+  return {
+    ...profile,
+    role: "portal_officer",
+    status: "active",
+    is_admin: false,
+    is_institutional: true,
+    is_portal_officer: true,
+    permissions: {
+      ...profile.permissions,
+      suspicious_vehicles_review: false,
+      vehicles_export: false,
+      institutional_requests_read: false,
+      institutional_requests_review: false,
+    },
+  };
+}
+
+const PORTAL_DENIED_MESSAGES = Object.freeze({
+  portal_access_suspended: "Tu acceso al portal está suspendido. Contacta a SKANO.",
+  portal_access_revoked: "Tu acceso al portal fue revocado. Contacta a SKANO.",
+  portal_email_mismatch: "El correo de tu cuenta no es el autorizado por SKANO.",
+  portal_email_not_verified: "Falta verificar tu correo. Usa «¿Olvidaste tu contraseña?» y sigue el enlace que recibirás.",
+  portal_unit_inactive: "Tu unidad o institución no está habilitada en el portal. Contacta a SKANO.",
+});
+
+export function portalDeniedMessage(portalOfficer) {
+  return PORTAL_DENIED_MESSAGES[portalOfficer?.denied?.reason] || "";
+}
+
+// Permisos que el administrador general puede otorgar a un funcionario.
+export const PORTAL_PERMISSION_OPTIONS = Object.freeze([
+  { name: "unit_records", group: "Alcance", label: "Ver y gestionar los registros de toda su unidad (si no, solo los propios)" },
+  { name: "vehicles_read", group: "Vehículos con encargo", label: "Consultar" },
+  { name: "vehicles_create", group: "Vehículos con encargo", label: "Ingresar" },
+  { name: "vehicles_publish", group: "Vehículos con encargo", label: "Publicar directamente, sin revisión de SKANO", policeOnly: true },
+  { name: "vehicles_edit", group: "Vehículos con encargo", label: "Editar datos" },
+  { name: "vehicles_deactivate", group: "Vehículos con encargo", label: "Dar de baja" },
+  { name: "suspicious_vehicles_read", group: "Vehículos sospechosos", label: "Consultar" },
+  { name: "suspicious_vehicles_create", group: "Vehículos sospechosos", label: "Ingresar (siempre con revisión de SKANO)" },
+  { name: "suspicious_vehicles_edit", group: "Vehículos sospechosos", label: "Editar datos" },
+  { name: "suspicious_vehicles_deactivate", group: "Vehículos sospechosos", label: "Dar de baja" },
+]);
+
+export const INSTITUTION_TYPE_OPTIONS = Object.freeze([
+  { code: "carabineros", label: "Carabineros", police: true },
+  { code: "pdi", label: "PDI", police: true },
+  { code: "otra_policial", label: "Otra institución policial", police: true },
+  { code: "seguridad_ciudadana", label: "Seguridad Ciudadana", police: false },
+  { code: "otra", label: "Otra institución", police: false },
+]);
+
+export function isPoliceInstitutionType(code) {
+  return INSTITUTION_TYPE_OPTIONS.find(type => type.code === code)?.police === true;
+}
+
+export function defaultPortalPermissions(institutionType) {
+  const police = isPoliceInstitutionType(institutionType);
+  return Object.fromEntries(PORTAL_PERMISSION_OPTIONS.map(option => [
+    option.name,
+    option.policeOnly || option.name === "unit_records" ? police : true,
+  ]));
 }
 
 export function hasPermission(profile, permission) {
@@ -76,8 +147,13 @@ export function validatedEvidencePaths(item = {}) {
       )
     : [];
 
+  // Las fotos de funcionarios del portal pertenecen a su unidad.
+  const owner = /^portal_[A-Za-z0-9_-]{1,128}$/.test(item.evidence_owner || "")
+    ? item.evidence_owner
+    : item.submitted_by_uid;
+
   const prefix =
-    `institutional_vehicle_submissions/${item.submitted_by_uid}/${item.id}/evidence/`;
+    `institutional_vehicle_submissions/${owner}/${item.id}/evidence/`;
 
   const allowed = new Set(
     [1, 2, 3].map(

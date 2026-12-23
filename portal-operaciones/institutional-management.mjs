@@ -17,7 +17,7 @@ import {
   plateCorrectionCandidates,
   normalizePlate,
   isSuperadmin,
-} from "./portal-policy.mjs?v=20261118-3";
+} from "./portal-policy.mjs?v=20261222-1";
 
 // Acceso de Seguridad Ciudadana: deshabilitado hasta que las reglas de
 // Firestore y el lector PPU de producción apliquen allowed_institution_types.
@@ -68,6 +68,11 @@ const REASON_MESSAGES = Object.freeze({
     "Tu cuenta no figura como SUPERADMIN en el servidor. La corrección de patentes exige ese rol; el formulario se conserva.",
   admin_required: "Esta operación requiere una cuenta de administrador SKANO.",
   not_record_owner: "Solo puedes modificar registros que tú ingresaste.",
+  portal_permission_missing: "Tu cuenta no tiene permiso para esta operación.",
+  portal_record_out_of_scope: "Este registro pertenece a otra unidad u otro funcionario.",
+  portal_access_suspended: "Tu acceso al portal está suspendido. Contacta a SKANO.",
+  portal_access_revoked: "Tu acceso al portal fue revocado. Contacta a SKANO.",
+  portal_unit_inactive: "Tu unidad o institución no está habilitada en el portal.",
   no_management_role: "Tu cuenta no tiene un rol habilitado para gestionar registros institucionales.",
   account_blocked: "Tu cuenta está bloqueada. Contacta a un administrador SKANO.",
   account_disabled: "Tu cuenta está deshabilitada. Contacta a un administrador SKANO.",
@@ -122,6 +127,9 @@ export function managementErrorMessage(error, { online = true } = {}) {
 function canEdit(item, kind, profile, uid) {
   if (!["pending_review", "approved"].includes(item.status)) return false;
   if (profile?.is_admin === true) return true;
+  if (profile?.is_portal_officer === true) {
+    return profile?.permissions?.[kind === "stolen" ? "vehicles_edit" : "suspicious_vehicles_edit"] === true;
+  }
   if (profile?.is_institutional === true) {
     return item.submitted_by_uid === uid &&
       profile?.permissions?.[kind === "stolen" ? "vehicles_create" : "suspicious_vehicles_create"] === true;
@@ -130,6 +138,13 @@ function canEdit(item, kind, profile, uid) {
 }
 
 function canOwnerClose(item, kind, profile, uid) {
+  // El administrador puede dar de baja encargos de cualquier unidad.
+  if (profile?.is_admin === true) return kind === "stolen" && item.status === "approved";
+  if (profile?.is_portal_officer === true) {
+    // Los sospechosos ya tienen su propio botón de cierre en la ficha.
+    return kind === "stolen" && item.status === "approved" &&
+      profile?.permissions?.vehicles_deactivate === true;
+  }
   return item.status === "approved" &&
     profile?.is_institutional === true &&
     item.submitted_by_uid === uid &&

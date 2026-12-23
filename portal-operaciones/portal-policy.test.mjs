@@ -78,3 +78,43 @@ test("formatos 2026 y patentes fuera de formato piden confirmación (no se recha
   assert.equal(isPlateValidForType("BBBB0", "moto"), true);
   assert.match(plateValidationMessage("CD1234", "moto"), /confírmalo/);
 });
+
+import {
+  authorizeOperationsSession,
+  portalOfficerSessionProfile,
+  portalDeniedMessage,
+  defaultPortalPermissions,
+} from "./portal-policy.mjs";
+
+const POLICE_USER = { role: "police", police_verified: true, institutional_status: "approved" };
+const POLICE_OFFICER = { status: "active", verified: true };
+
+test("funcionario del portal: entra con su ficha y sin permisos de SKANO", () => {
+  const portal = { profile: { uid: "u1", unit_id: "n1", permissions: { vehicles_read: true, vehicles_export: true, suspicious_vehicles_review: true } }, denied: null };
+  assert.equal(authorizeOperationsSession({}, null, null, null, null, portal), true);
+  const profile = portalOfficerSessionProfile(portal);
+  assert.equal(profile.is_admin, false);
+  assert.equal(profile.is_portal_officer, true);
+  assert.equal(profile.permissions.vehicles_read, true);
+  assert.equal(profile.permissions.vehicles_export, false);
+  assert.equal(profile.permissions.suspicious_vehicles_review, false);
+});
+
+test("acceso suspendido o revocado no entra por la acreditación de la app", () => {
+  const denied = { profile: null, denied: { reason: "portal_access_revoked" } };
+  assert.equal(authorizeOperationsSession({}, null, null, POLICE_USER, POLICE_OFFICER, denied), false);
+  assert.match(portalDeniedMessage(denied), /revocado/);
+  assert.equal(portalDeniedMessage(null), "");
+});
+
+test("los accesos existentes no cambian", () => {
+  assert.equal(authorizeOperationsSession({}, null, null, POLICE_USER, POLICE_OFFICER), true);
+  assert.equal(authorizeOperationsSession({}, null, { active: true, role: "admin" }, null, null, null), true);
+  assert.equal(authorizeOperationsSession({}, null, null, null, null, null), false);
+});
+
+test("permisos sugeridos: Seguridad Ciudadana sin publicación directa ni alcance de unidad", () => {
+  assert.equal(defaultPortalPermissions("pdi").vehicles_publish, true);
+  assert.equal(defaultPortalPermissions("seguridad_ciudadana").vehicles_publish, false);
+  assert.equal(defaultPortalPermissions("seguridad_ciudadana").unit_records, false);
+});

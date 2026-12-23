@@ -36,6 +36,11 @@
     rel="stylesheet"
     href="/portal-operaciones/password-reset.css"
   >
+
+  <link
+    rel="stylesheet"
+    href="/portal-operaciones/portal-directory.css?v=20261222-1"
+  >
 </head>
 
 <body>
@@ -264,6 +269,12 @@
         </button>
 
 
+        <button class="nav-item" data-view="directory" data-superadmin-only hidden>
+          <span aria-hidden="true">◎</span>
+          Instituciones y accesos
+        </button>
+
+
         <button class="nav-item" data-view="administration" data-operations-only>
           <span aria-hidden="true">•••</span>
           Más / Administración
@@ -471,6 +482,15 @@
           </select>
 
           <select
+            id="vehicleUnitFilter"
+            aria-label="Filtrar por institución o unidad"
+            data-superadmin-only
+            hidden
+          >
+            <option value="">Todas las unidades</option>
+          </select>
+
+          <select
             id="vehicleFilter"
             aria-label="Filtrar por estado"
           >
@@ -502,6 +522,8 @@
 
         </div>
 
+
+        <p id="vehiclesScopeNote" class="form-note" hidden></p>
 
         <div class="data-card">
 
@@ -605,6 +627,7 @@
           <label>Estado<select id="suspiciousStatus"><option value="all">Todos</option><option value="pending_review">Pendientes</option><option value="approved">Aprobados</option><option value="rejected">Rechazados</option><option value="closed">Cerrados / Desactivados</option></select></label>
           <label>Origen<select id="suspiciousInstitution"><option value="all">Todos</option><option value="carabineros">Carabineros</option><option value="pdi">PDI</option><option value="seguridad_ciudadana">Seguridad Ciudadana</option><option value="operations">Operaciones SKANO</option></select></label>
           <label>Tipo<select id="suspiciousTypeFilter" class="vehicle-type-filter"><option value="all">Todos</option></select></label>
+          <label data-superadmin-only hidden>Unidad<select id="suspiciousUnitFilter"><option value="">Todas las unidades</option></select></label>
           <label>Desde<input id="suspiciousFrom" type="date"></label>
           <label>Hasta<input id="suspiciousTo" type="date"></label>
           <button id="refreshSuspicious" class="secondary" type="button">BUSCAR</button>
@@ -685,6 +708,17 @@
         </div>
 
 
+      </section>
+
+
+      <!-- =================================================
+           INSTITUCIONES, UNIDADES Y FUNCIONARIOS (portal-directory.mjs)
+           ================================================= -->
+      <section class="view" data-panel="directory" data-superadmin-only hidden>
+        <div class="section-heading">
+          <div><p class="eyebrow">ADMINISTRADOR GENERAL</p><h1>Instituciones y accesos</h1><p>Crea instituciones, unidades y accesos web para funcionarios. No necesitan la aplicación.</p></div>
+        </div>
+        <div id="directoryRoot"></div>
       </section>
 
 
@@ -1498,7 +1532,7 @@
 
   <script
     type="module"
-    src="/portal-operaciones/portal.js?v=20261122-2"
+    src="/portal-operaciones/portal.js?v=20261222-1"
   ></script>
 
 
