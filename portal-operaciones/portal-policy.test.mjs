@@ -148,3 +148,30 @@ test("corregir patente: SUPERADMIN siempre; policía solo lo propio y según per
   assert.equal(isOwnRecord({ ...own, consult_only: true }, "u1"), false);
   assert.equal(isOwnRecord({}, undefined), false);
 });
+
+import { matchesVehicleType, matchesVehicleSearch, localDayRange } from "./portal-policy.mjs";
+
+test("filtro por tipo: incluye encargos sin tipo cuando la patente corresponde", () => {
+  assert.equal(matchesVehicleType({ plate: "BCD12" }, "moto"), true);
+  assert.equal(matchesVehicleType({ plate: "BCD12" }, "auto"), false);
+  assert.equal(matchesVehicleType({ plate: "BBCC10", type: "SEDAN" }, "auto"), true);
+  assert.equal(matchesVehicleType({ plate: "BBCC10", type: "SEDAN" }, "camion"), false);
+  assert.equal(matchesVehicleType({ plate: "BBCC10", type: "SUV" }, "auto"), true);
+  assert.equal(matchesVehicleType({ plate: "BBCC10", type: "Camión" }, "auto"), false);
+  assert.equal(matchesVehicleType({ plate: "MGS84", vehicle_type: "moto" }, "moto"), true);
+  assert.equal(matchesVehicleType({ plate: "BBCC10" }, "otro"), false);
+  assert.equal(matchesVehicleType({ plate: "BBCC10" }, "all"), true);
+});
+
+test("búsqueda por patente, marca o modelo", () => {
+  const item = { plate: "BBCC10", brand: "Citroën", model: "C4 Cactus" };
+  for (const text of ["bb-cc-10", "CC1", "citroen", "c4 cactus", ""]) assert.equal(matchesVehicleSearch(item, text), true, text);
+  assert.equal(matchesVehicleSearch(item, "honda"), false);
+});
+
+test("fechas: el día completo en hora local", () => {
+  const { fromMs, toMs } = localDayRange("2026-12-24", "2026-12-24");
+  const night = new Date(2026, 11, 24, 23, 30).getTime();
+  assert.ok(night >= fromMs && night <= toMs);
+  assert.deepEqual(localDayRange("", ""), { fromMs: null, toMs: null });
+});

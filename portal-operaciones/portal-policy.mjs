@@ -304,6 +304,35 @@ export function plateCorrectionCandidates(value, vehicleType = "") {
   return result.sort((a, b) => a.changes - b.changes || a.plate.localeCompare(b.plate)).map(item => item.plate);
 }
 
+// Filtro por tipo. Muchos encargos antiguos o externos no guardan el tipo:
+// se incluyen si su patente corresponde a ese tipo, en vez de ocultarlos.
+const CAR_BODY = /^(sedan|sed[áa]n|hatch|hatchback|coupe|coup[ée]|pick|pickup|van|minivan|citycar|convertible|crossover)$/;
+
+export function matchesVehicleType(item, typeFilter) {
+  if (!typeFilter || typeFilter === "all") return true;
+  const known = normalizeVehicleType(item?.vehicle_type) || normalizeVehicleType(item?.type || item?.tipo);
+  if (known) return known === typeFilter;
+  const body = String(item?.type || item?.tipo || "").trim().toLowerCase().split(/[\s/,-]+/)[0];
+  if (CAR_BODY.test(body)) return typeFilter === "auto";
+  return typeFilter !== "otro" && isPlateValidForType(item?.plate || item?.plate_normalized || item?.observed_plate || item?.id, typeFilter);
+}
+
+// Busca por patente, marca o modelo, sin importar guiones, espacios ni tildes.
+export function matchesVehicleSearch(item, value) {
+  const clean = text => normalizePlate(String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+  const term = clean(value);
+  if (!term) return true;
+  const plate = clean(item?.plate || item?.plate_normalized || item?.id);
+  const name = clean([item?.brand || item?.marca, item?.model || item?.modelo].filter(Boolean).join(" "));
+  return plate.includes(term) || name.includes(term);
+}
+
+// Límites de un día según el reloj de quien consulta (no en hora UTC).
+export function localDayRange(from, to) {
+  const at = (day, time) => (day ? new Date(`${day}T${time}`).getTime() : null);
+  return { fromMs: at(from, "00:00:00.000"), toMs: at(to, "23:59:59.999") };
+}
+
 // Mensaje de validación de PPU según tipo (o "" si es válida).
 export function plateValidationMessage(value, vehicleType) {
   const plate = normalizePlate(value);

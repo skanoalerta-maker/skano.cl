@@ -45,17 +45,19 @@ import {
   normalizePlate,
   validatedEvidencePaths,
   VEHICLE_TYPES,
-  normalizeVehicleType,
   plateValidationMessage,
   canConsultNational,
+  matchesVehicleType,
+  matchesVehicleSearch,
+  localDayRange,
   isOwnRecord
-} from "./portal-policy.mjs?v=20261225-1";
+} from "./portal-policy.mjs?v=20261225-2";
 
 import {
   renderInstitutionalManagement
-} from "./institutional-management.mjs?v=20261225-1";
+} from "./institutional-management.mjs?v=20261225-2";
 import { renderRecordHistory, renderUnitEvidence } from "./record-history.mjs?v=20261222-1";
-import { createPortalDirectory } from "./portal-directory.mjs?v=20261225-1";
+import { createPortalDirectory } from "./portal-directory.mjs?v=20261225-2";
 import {
   SESSION_STATES,
   createSessionManager,
@@ -1652,6 +1654,7 @@ function withoutManaged(national, managedVehicles) {
 }
 
 const STOLEN_MAX_PAGES = 10;
+const CIVIL_MAX = 2000;
 
 // Recorre las páginas del servidor (antes solo se veían las 50 primeras).
 async function listAllInstitutionalStolen() {
@@ -1692,16 +1695,25 @@ async function loadVehicles() {
   $("#vehiclesLoading").hidden = false;
   $("#vehiclesLoading").textContent = "Cargando vehículos…";
 
+  // Si se recarga antes de terminar, solo la última carga informa su estado.
+  const loadId = (state.vehiclesLoadId || 0) + 1;
+  state.vehiclesLoadId = loadId;
+  state.vehiclesLoading = true;
+  state.vehiclesIncomplete = false;
+
   try {
     // Carga progresiva: cada fuente se muestra apenas llega (la lista de
     // encargos institucionales depende de una Cloud Function más lenta).
     let civilVehicles = [];
     let institutionalVehicles = [];
     let nationalVehicles = [];
+    let civilTruncated = false;
+    let nationalTruncated = false;
     const national = canConsultNational(state.profile);
     const nationalNote = $("#vehiclesNationalNote");
     if (nationalNote) nationalNote.hidden = true;
     const applyVehicles = () => {
+      if (state.vehiclesLoadId !== loadId) return;
       state.vehicles = [...civilVehicles, ...institutionalVehicles, ...withoutManaged(nationalVehicles, institutionalVehicles)];
       refreshVehicleMetrics();
       renderVehicles();
@@ -1710,7 +1722,8 @@ async function loadVehicles() {
 
     const civilTask = state.profile?.is_institutional === true || scopeFilter("#vehicleUnitFilter").unitId || scopeFilter("#vehicleUnitFilter").institutionId
       ? Promise.resolve()
-      : getDocs(query(collection(db, "stolen_vehicles"), limit(250))).then(snapshot => {
+      : getDocs(query(collection(db, "stolen_vehicles"), limit(CIVIL_MAX))).then(snapshot => {
+          civilTruncated = snapshot.docs.length >= CIVIL_MAX;
           civilVehicles = snapshot.docs.map(item => ({
             id: item.id,
             ...item.data(),
@@ -1732,6 +1745,7 @@ async function loadVehicles() {
 
     const nationalTask = !national ? Promise.resolve() : listNationalActive().then(result => {
       nationalVehicles = result.items;
+      nationalTruncated = result.truncated;
       applyVehicles();
       if (nationalNote) {
         nationalNote.hidden = false;
@@ -1742,6 +1756,11 @@ async function loadVehicles() {
 
     const [civilResult, institutionalResult, nationalResult] =
       await Promise.allSettled([civilTask, institutionalTask, nationalTask]);
+
+    if (state.vehiclesLoadId !== loadId) return;
+    state.vehiclesLoading = false;
+    state.vehiclesIncomplete = civilTruncated || nationalTruncated ||
+      [civilResult, institutionalResult, nationalResult].some(result => result.status === "rejected");
 
     if (nationalResult.status === "rejected") {
       technicalError("vehicles-national-read", nationalResult.reason);
@@ -1847,16 +1866,24 @@ function originDetailHtml(item) {
 
 const VEHICLE_ROWS_MAX = 1000;
 
+function emptyVehiclesMessage(filter) {
+  if (state.vehiclesIncomplete === true) {
+    return "No se encontró entre los vehículos cargados, pero la lista está incompleta. Usa ↻ para reintentar.";
+  }
+  if (filter === "inactive" && canConsultNational(state.profile)) {
+    return "No hay inactivos con estos filtros. La vista nacional solo incluye encargos activos.";
+  }
+  return "No hay vehículos para los filtros seleccionados.";
+}
+
 function renderVehicles() {
-  const term = normalizePlate($("#vehicleSearch").value);
+  const term = $("#vehicleSearch").value;
   const filter = $("#vehicleFilter").value;
   const typeFilter = $("#vehicleTypeFilter")?.value || "all";
 
   const rows = state.vehicles.filter(vehicle => {
-    const plate = vehiclePlate(vehicle);
-    const matchesTerm = !term || plate.includes(term);
-    const vehicleType = vehicle.vehicle_type || normalizeVehicleType(vehicle.type || vehicle.tipo);
-    if (typeFilter !== "all" && vehicleType !== typeFilter) return false;
+    if (!matchesVehicleType(vehicle, typeFilter)) return false;
+    const matchesTerm = matchesVehicleSearch(vehicle, term);
     const isActive = vehicleIsActive(vehicle);
 
     const matchesFilter =
@@ -1868,8 +1895,12 @@ function renderVehicles() {
     return matchesTerm && matchesFilter;
   });
 
-  $("#vehiclesLoading").hidden = true;
-  $("#vehiclesEmpty").hidden = rows.length > 0;
+  // Sin resultados mientras una fuente sigue cargando no es "no hay vehículos".
+  const stillLoading = rows.length === 0 && state.vehiclesLoading === true;
+  $("#vehiclesLoading").hidden = !stillLoading;
+  if (stillLoading) $("#vehiclesLoading").textContent = "Buscando… todavía se están cargando vehículos.";
+  $("#vehiclesEmpty").hidden = rows.length > 0 || stillLoading;
+  $("#vehiclesEmpty").textContent = emptyVehiclesMessage(filter);
 
   const body = $("#vehiclesTable tbody");
   // Con miles de encargos, dibujar todas las filas congela la página.
@@ -3600,26 +3631,44 @@ const informed = value => {
   return String(value);
 };
 
+const SUSPICIOUS_MAX_PAGES = 20;
+
 async function loadSuspiciousVehicles({ reset = false } = {}) {
   if (!permission("suspicious_vehicles_read")) return;
   const loading = $("#suspiciousLoading");
   loading.hidden = false;
   loading.textContent = "Cargando antecedentes…";
   try {
+    const range = localDayRange($("#suspiciousFrom")?.value, $("#suspiciousTo")?.value);
+    const typeFilter = $("#suspiciousTypeFilter")?.value || "all";
     const filters = {
-      pageSize: 25,
+      pageSize: 50,
       status: $("#suspiciousStatus")?.value || "all",
       institutionType: $("#suspiciousInstitution")?.value || "all",
       ...scopeFilter("#suspiciousUnitFilter"),
       plate: normalizePlate($("#suspiciousPlate")?.value || ""),
-      from: $("#suspiciousFrom")?.value || null,
-      to: $("#suspiciousTo")?.value || null,
-      cursor: reset ? null : state.suspiciousCursor,
+      // El servidor corta el día en hora UTC: se pide un día más y aquí se
+      // ajusta al día local.
+      from: range.fromMs == null ? null : new Date(range.fromMs).toISOString(),
+      to: range.toMs == null ? null : new Date(range.toMs + 86_400_000).toISOString().slice(0, 10),
     };
-    const response = await callables.listSuspicious(filters);
-    const data = response.data || {};
-    state.suspicious = reset ? (data.items || []) : [...state.suspicious, ...(data.items || [])];
-    state.suspiciousCursor = data.nextCursor || null;
+    const requestId = (state.suspiciousRequestId || 0) + 1;
+    state.suspiciousRequestId = requestId;
+    // Una página puede venir vacía aunque haya coincidencias en la siguiente.
+    let cursor = reset ? null : state.suspiciousCursor;
+    const found = [];
+    for (let page = 0; page < SUSPICIOUS_MAX_PAGES; page += 1) {
+      const response = await callables.listSuspicious({ ...filters, cursor });
+      if (state.suspiciousRequestId !== requestId) return;
+      found.push(...(response.data?.items || []).filter(item => {
+        const at = toJsDate(item.submitted_at)?.getTime();
+        return (range.fromMs == null || at >= range.fromMs) && (range.toMs == null || at <= range.toMs);
+      }));
+      cursor = response.data?.nextCursor || null;
+      if (!cursor || found.filter(item => matchesVehicleType(item, typeFilter)).length >= 25) break;
+    }
+    state.suspicious = reset ? found : [...state.suspicious, ...found];
+    state.suspiciousCursor = cursor;
     renderSuspiciousVehicles();
     renderRecentMovements();
     if (reset) loadDashboardAggregates();
@@ -3632,9 +3681,7 @@ async function loadSuspiciousVehicles({ reset = false } = {}) {
 function visibleSuspiciousByType() {
   const typeFilter = $("#suspiciousTypeFilter")?.value || "all";
   if (typeFilter === "all") return state.suspicious;
-  return state.suspicious.filter(item =>
-    (item.vehicle_type || normalizeVehicleType(item.type)) === typeFilter
-  );
+  return state.suspicious.filter(item => matchesVehicleType(item, typeFilter));
 }
 
 function renderSuspiciousVehicles() {
@@ -3653,6 +3700,11 @@ function renderSuspiciousVehicles() {
   }).join("");
   $("#suspiciousLoading").hidden = true;
   $("#suspiciousEmpty").hidden = visibleSuspiciousByType().length !== 0;
+  $("#suspiciousEmpty").textContent = state.suspiciousCursor
+    ? "Sin coincidencias en lo revisado hasta ahora. Usa CARGAR MÁS para seguir buscando."
+    : canConsultNational(state.profile)
+      ? "No hay sospechosos con estos filtros. Aquí solo aparecen los de tu unidad o los tuyos; los encargos de todo el país están en Vehículos con encargo."
+      : "No hay antecedentes para los filtros seleccionados.";
   $("#loadMoreSuspicious").hidden = !state.suspiciousCursor;
   $$(".suspicious-detail-button").forEach(button => button.addEventListener("click", () => openSuspiciousDetail(button.dataset.id)));
 }
@@ -4163,7 +4215,9 @@ function populateVehicleTypeControls() {
 
 populateVehicleTypeControls();
 $("#vehicleTypeFilter")?.addEventListener("change", () => renderVehicles());
-$("#suspiciousTypeFilter")?.addEventListener("change", () => renderSuspiciousVehicles());
+["#suspiciousTypeFilter", "#suspiciousStatus", "#suspiciousInstitution", "#suspiciousFrom", "#suspiciousTo"].forEach(selector => {
+  $(selector)?.addEventListener("change", () => loadSuspiciousVehicles({ reset: true }));
+});
 
 
 /* =========================================================

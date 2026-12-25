@@ -9,7 +9,7 @@ import {
   PORTAL_PERMISSION_OPTIONS,
   defaultPortalPermissions,
   isPoliceInstitutionType,
-} from "./portal-policy.mjs?v=20261225-1";
+} from "./portal-policy.mjs?v=20261225-2";
 import { formatDateTime, historyItem } from "./record-history.mjs?v=20261222-1";
 
 const STATUS = Object.freeze({
