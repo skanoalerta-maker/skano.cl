@@ -46,14 +46,16 @@ import {
   validatedEvidencePaths,
   VEHICLE_TYPES,
   normalizeVehicleType,
-  plateValidationMessage
-} from "./portal-policy.mjs?v=20261222-1";
+  plateValidationMessage,
+  canConsultNational,
+  isOwnRecord
+} from "./portal-policy.mjs?v=20261225-1";
 
 import {
   renderInstitutionalManagement
-} from "./institutional-management.mjs?v=20261222-1";
+} from "./institutional-management.mjs?v=20261225-1";
 import { renderRecordHistory, renderUnitEvidence } from "./record-history.mjs?v=20261222-1";
-import { createPortalDirectory } from "./portal-directory.mjs?v=20261222-1";
+import { createPortalDirectory } from "./portal-directory.mjs?v=20261225-1";
 import {
   SESSION_STATES,
   createSessionManager,
@@ -150,6 +152,7 @@ const rawCallables =
     closeSuspicious: httpsCallable(functions, "closeInstitutionalSuspiciousVehicle"),
 
     listInstitutionalStolen: httpsCallable(functions, "listInstitutionalStolenVehicles"),
+    listNationalActive: httpsCallable(functions, "listNationalActiveVehicles"),
     getInstitutionalStolen: httpsCallable(functions, "getInstitutionalStolenVehicle"),
     createInstitutionalStolen: httpsCallable(functions, "createInstitutionalStolenVehicle"),
     approveInstitutionalStolen: httpsCallable(functions, "approveInstitutionalStolenVehicle"),
@@ -1594,7 +1597,7 @@ $("#headerPlateSearch")?.addEventListener("submit", event => {
     showView("vehicles");
     $("#vehicleSearch").value = plate;
     renderVehicles();
-    openVehicleDetail(vehicle);
+    openAnyVehicleDetail(vehicle);
     if (suspicious) notice("La PPU también aparece entre los antecedentes institucionales cargados.");
     return;
   }
@@ -1618,6 +1621,35 @@ const scopeFilter = selector => {
   if (!id || !isSuperadmin(state.profile)) return {};
   return kind === "u" ? { unitId: id } : { institutionId: id };
 };
+
+const NATIONAL_ORIGINS = Object.freeze({
+  institutional: "Encargo institucional",
+  civil: "Encargo civil",
+  legacy: "Encargo civil (registro antiguo)"
+});
+
+// Encargos activos de todo el país, solo para consulta. El servidor ya
+// entrega únicamente datos del vehículo.
+async function listNationalActive() {
+  const response = await callables.listNationalActive({});
+  const items = Array.isArray(response.data?.items) ? response.data.items : [];
+  return {
+    truncated: response.data?.truncated === true,
+    items: items.map(item => ({
+      ...item,
+      source: item.institution || NATIONAL_ORIGINS[item.origin] || "SKANO",
+      active: true,
+      status: "stolen",
+      _nationalConsult: true
+    }))
+  };
+}
+
+// Lo propio o de la unidad ya viene en la lista gestionable: se muestra esa.
+function withoutManaged(national, managedVehicles) {
+  const plates = new Set(managedVehicles.map(vehiclePlate));
+  return national.filter(item => item.managed !== true || !plates.has(vehiclePlate(item)));
+}
 
 const STOLEN_MAX_PAGES = 10;
 
@@ -1665,8 +1697,12 @@ async function loadVehicles() {
     // encargos institucionales depende de una Cloud Function más lenta).
     let civilVehicles = [];
     let institutionalVehicles = [];
+    let nationalVehicles = [];
+    const national = canConsultNational(state.profile);
+    const nationalNote = $("#vehiclesNationalNote");
+    if (nationalNote) nationalNote.hidden = true;
     const applyVehicles = () => {
-      state.vehicles = [...civilVehicles, ...institutionalVehicles];
+      state.vehicles = [...civilVehicles, ...institutionalVehicles, ...withoutManaged(nationalVehicles, institutionalVehicles)];
       refreshVehicleMetrics();
       renderVehicles();
       renderRecentMovements();
@@ -1694,7 +1730,26 @@ async function loadVehicles() {
       applyVehicles();
     });
 
-    const [civilResult, institutionalResult] = await Promise.allSettled([civilTask, institutionalTask]);
+    const nationalTask = !national ? Promise.resolve() : listNationalActive().then(result => {
+      nationalVehicles = result.items;
+      applyVehicles();
+      if (nationalNote) {
+        nationalNote.hidden = false;
+        nationalNote.textContent = `Vista nacional: ${result.items.length} encargos activos en SKANO. Los que no ingresaste son solo de consulta.` +
+          (result.truncated ? " Hay más registros de los que se pueden mostrar: la lista está incompleta." : "");
+      }
+    });
+
+    const [civilResult, institutionalResult, nationalResult] =
+      await Promise.allSettled([civilTask, institutionalTask, nationalTask]);
+
+    if (nationalResult.status === "rejected") {
+      technicalError("vehicles-national-read", nationalResult.reason);
+      if (nationalNote) {
+        nationalNote.hidden = false;
+        nationalNote.textContent = "No fue posible cargar los encargos nacionales: la lista está incompleta. Usa ↻ para reintentar.";
+      }
+    }
 
     if (civilResult.status === "rejected") {
       technicalError("vehicles-civil-read", civilResult.reason);
@@ -1706,8 +1761,8 @@ async function loadVehicles() {
     applyVehicles();
 
     if (
-      civilResult.status === "rejected" &&
-      institutionalResult.status === "rejected"
+      institutionalResult.status === "rejected" &&
+      (civilResult.status === "rejected" || (national && nationalResult.status === "rejected"))
     ) {
       throw new Error("No fue posible cargar ninguna fuente de vehículos.");
     }
@@ -1790,6 +1845,8 @@ function originDetailHtml(item) {
   return [unit, person].filter(Boolean).map(text => `<small>${escapeHtml(text)}</small>`).join("");
 }
 
+const VEHICLE_ROWS_MAX = 1000;
+
 function renderVehicles() {
   const term = normalizePlate($("#vehicleSearch").value);
   const filter = $("#vehicleFilter").value;
@@ -1815,7 +1872,13 @@ function renderVehicles() {
   $("#vehiclesEmpty").hidden = rows.length > 0;
 
   const body = $("#vehiclesTable tbody");
-  body.replaceChildren(...rows.map(vehicle => {
+  // Con miles de encargos, dibujar todas las filas congela la página.
+  const rowsNote = $("#vehiclesRowsNote");
+  if (rowsNote) {
+    rowsNote.hidden = rows.length <= VEHICLE_ROWS_MAX;
+    rowsNote.textContent = `Se muestran ${VEHICLE_ROWS_MAX} de ${rows.length} vehículos. Escribe la patente para encontrar los demás.`;
+  }
+  body.replaceChildren(...rows.slice(0, VEHICLE_ROWS_MAX).map(vehicle => {
     const tr = document.createElement("tr");
     const plate = vehiclePlate(vehicle);
     const active = vehicleIsActive(vehicle);
@@ -1848,17 +1911,15 @@ function renderVehicles() {
     const detailButton = document.createElement("button");
     detailButton.type = "button";
     detailButton.className = "text-button view-file";
-    detailButton.textContent = "VER EXPEDIENTE";
-    detailButton.addEventListener(
-      "click",
-      () => vehicle._institutionalStolen === true
-        ? openInstitutionalStolenDetail(vehicle.id)
-        : openVehicleDetail(vehicle)
-    );
+    detailButton.textContent = vehicle._nationalConsult === true || vehicle.consult_only === true
+      ? "CONSULTAR"
+      : "VER EXPEDIENTE";
+    detailButton.addEventListener("click", () => openAnyVehicleDetail(vehicle));
     actions.append(detailButton);
 
     if (
       vehicle._institutionalStolen !== true &&
+      vehicle._nationalConsult !== true &&
       active &&
       permission("vehicles_deactivate")
     ) {
@@ -1934,6 +1995,43 @@ function renderVehicleDetailSections(vehicle) {
   `).join("");
 }
 
+// Registro ajeno: solo datos del vehículo.
+function consultDetailHtml(item) {
+  const origin = [item.institution, item.unit_name, item.unit_commune].filter(Boolean).join(" · ") ||
+    NATIONAL_ORIGINS[item.origin] || "No informado";
+  const fields = [
+    ["PPU", vehiclePlate(item) || "No informado"],
+    ["Marca", vehicleDetailValue(item, ["brand"])],
+    ["Modelo", vehicleDetailValue(item, ["model"])],
+    ["Año", vehicleDetailValue(item, ["year"])],
+    ["Color", vehicleDetailValue(item, ["color"])],
+    ["Tipo", vehicleDetailValue(item, ["type"])],
+    ["Origen", origin],
+    ["Fecha de ingreso", vehicleDetailValue(item, ["submitted_at", "reported_at"], { date: true })]
+  ];
+  return `<section>
+    <h3>Datos del vehículo</h3>
+    <dl>${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
+    <p class="form-note">Registro de solo consulta. Para más antecedentes, contacta a Operaciones SKANO.</p>
+  </section>`;
+}
+
+function openNationalDetail(vehicle) {
+  state.selectedVehicle = null;
+  $("#vehicleDetailTitle").textContent = vehiclePlate(vehicle) || "Vehículo con encargo";
+  $("#vehicleDetailStatus").className = "pill on";
+  $("#vehicleDetailStatus").textContent = "ACTIVO";
+  $("#vehicleDetailContent").innerHTML = consultDetailHtml(vehicle);
+  $("#vehicleDetailDeactivate").hidden = true;
+  if (!$("#vehicleDetailDialog").open) $("#vehicleDetailDialog").showModal();
+}
+
+function openAnyVehicleDetail(vehicle) {
+  if (vehicle?._nationalConsult === true) return openNationalDetail(vehicle);
+  if (vehicle?._institutionalStolen === true) return openInstitutionalStolenDetail(vehicle.id);
+  return openVehicleDetail(vehicle);
+}
+
 function institutionalStolenDetailHtml(item) {
   const sections = [
     ["Identificación", [
@@ -2006,6 +2104,10 @@ async function openInstitutionalStolenDetail(id) {
       vehiclePlate(item) || "Vehículo con encargo institucional";
     $("#vehicleDetailStatus").className = `pill ${statusView.className}`;
     $("#vehicleDetailStatus").textContent = statusView.label;
+    if (item.consult_only === true) {
+      $("#vehicleDetailContent").innerHTML = consultDetailHtml(item);
+      return;
+    }
     $("#vehicleDetailContent").innerHTML = institutionalStolenDetailHtml(item);
 
     renderInstitutionalManagement({
@@ -3543,7 +3645,7 @@ function renderSuspiciousVehicles() {
     return `<tr>
       <td data-label="PPU"><strong class="plate">${escapeHtml(informed(item.plate || item.observed_plate))}</strong></td>
       <td data-label="Vehículo">${escapeHtml(informed([item.brand, item.model].filter(Boolean).join(" ")))}<small>${escapeHtml(informed(item.color))}</small></td>
-      <td data-label="Origen">${escapeHtml(informed(origin))}${item.unit_name ? originDetailHtml(item) : `<small>${escapeHtml(informed(item.submitted_by_name))}</small>`}</td>
+      <td data-label="Origen">${escapeHtml(informed(origin))}${item.unit_name ? originDetailHtml(item) : item.consult_only === true ? "" : `<small>${escapeHtml(informed(item.submitted_by_name))}</small>`}</td>
       <td data-label="Fecha">${escapeHtml(safeDate(item.submitted_at))}</td>
       <td data-label="Estado"><span class="pill ${status === "approved" ? "on" : status === "pending_review" ? "pending" : "off"}">${escapeHtml(suspiciousStatusLabel(status))}</span></td>
       <td data-label="Acción"><button class="text-button suspicious-detail-button" data-id="${escapeHtml(item.id)}">VER DETALLE</button></td>
@@ -3684,6 +3786,11 @@ async function openSuspiciousDetail(id) {
 
   state.selectedSuspicious = item;
   $("#suspiciousDetailTitle").textContent = item.plate || item.observed_plate || "Detalle institucional";
+  if (item.consult_only === true) {
+    $("#suspiciousDetailContent").innerHTML = consultDetailHtml(item);
+    $("#suspiciousEvidence").hidden = true;
+    return true;
+  }
   $("#suspiciousDetailContent").innerHTML = Object.entries(detailFields).map(([title, fields]) =>
     `<section><h3>${escapeHtml(title)}</h3><dl>${fields.map(([label, key]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(detailValue(item, key))}</dd></div>`).join("")}</dl></section>`
   ).join("");
@@ -3706,7 +3813,8 @@ async function openSuspiciousDetail(id) {
   renderRecordHistory({ id: item.id, container: $("#suspiciousDetailContent"), callables });
   $("#approveSuspicious").hidden = item.status !== "pending_review" || !permission("suspicious_vehicles_review");
   $("#rejectSuspicious").hidden = item.status !== "pending_review" || !permission("suspicious_vehicles_review");
-  $("#closeSuspicious").hidden = item.status !== "approved" || !permission("suspicious_vehicles_deactivate");
+  $("#closeSuspicious").hidden = item.status !== "approved" || !permission("suspicious_vehicles_deactivate") ||
+    (state.profile?.is_portal_officer === true && !isOwnRecord(item, state.user?.uid));
   return true;
 }
 

@@ -118,3 +118,33 @@ test("permisos sugeridos: Seguridad Ciudadana sin publicación directa ni alcanc
   assert.equal(defaultPortalPermissions("seguridad_ciudadana").vehicles_publish, false);
   assert.equal(defaultPortalPermissions("seguridad_ciudadana").unit_records, false);
 });
+
+import { canConsultNational, canCorrectPlate, isOwnRecord } from "./portal-policy.mjs";
+
+const PORTAL_POLICE = {
+  is_institutional: true, is_portal_officer: true, police_institution: true,
+  permissions: { vehicles_read: true, vehicles_edit: true, vehicles_publish: true, suspicious_vehicles_edit: true },
+};
+
+test("consulta nacional: solo policía con permiso; nunca Seguridad Ciudadana", () => {
+  assert.equal(canConsultNational(PORTAL_POLICE), true);
+  assert.equal(canConsultNational({ ...PORTAL_POLICE, police_institution: false }), false);
+  assert.equal(canConsultNational({ ...PORTAL_POLICE, permissions: {} }), false);
+  const app = { is_institutional: true, permissions: { vehicles_read: true } };
+  assert.equal(canConsultNational({ ...app, institution: "PDI" }), true);
+  assert.equal(canConsultNational({ ...app, institution: "Seguridad Ciudadana La Serena" }), false);
+  assert.equal(canConsultNational({ is_admin: true, role: "superadmin" }), false);
+});
+
+test("corregir patente: SUPERADMIN siempre; policía solo lo propio y según permisos", () => {
+  const own = { submitted_by_uid: "u1", status: "approved" };
+  assert.equal(canCorrectPlate({ submitted_by_uid: "x" }, "stolen", { is_admin: true, role: "superadmin" }, "root"), true);
+  assert.equal(canCorrectPlate(own, "stolen", PORTAL_POLICE, "u1"), true);
+  assert.equal(canCorrectPlate(own, "stolen", PORTAL_POLICE, "u2"), false);
+  assert.equal(canCorrectPlate(own, "suspicious", PORTAL_POLICE, "u1"), false);
+  assert.equal(canCorrectPlate({ ...own, status: "pending_review" }, "suspicious", PORTAL_POLICE, "u1"), true);
+  assert.equal(canCorrectPlate({ ...own, status: "closed" }, "stolen", PORTAL_POLICE, "u1"), false);
+  assert.equal(canCorrectPlate(own, "stolen", { ...PORTAL_POLICE, police_institution: false }, "u1"), false);
+  assert.equal(isOwnRecord({ ...own, consult_only: true }, "u1"), false);
+  assert.equal(isOwnRecord({}, undefined), false);
+});

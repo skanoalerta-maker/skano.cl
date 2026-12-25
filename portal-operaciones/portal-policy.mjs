@@ -83,16 +83,16 @@ export function portalDeniedMessage(portalOfficer) {
 
 // Permisos que el administrador general puede otorgar a un funcionario.
 export const PORTAL_PERMISSION_OPTIONS = Object.freeze([
-  { name: "unit_records", group: "Alcance", label: "Ver y gestionar los registros de toda su unidad (si no, solo los propios)" },
-  { name: "vehicles_read", group: "Vehículos con encargo", label: "Consultar" },
+  { name: "unit_records", group: "Alcance", label: "Consultar los registros de toda su unidad (solo modifica los propios)" },
+  { name: "vehicles_read", group: "Vehículos con encargo", label: "Consultar (policía: encargos activos de todo el país)" },
   { name: "vehicles_create", group: "Vehículos con encargo", label: "Ingresar" },
   { name: "vehicles_publish", group: "Vehículos con encargo", label: "Publicar directamente, sin revisión de SKANO", policeOnly: true },
-  { name: "vehicles_edit", group: "Vehículos con encargo", label: "Editar datos" },
-  { name: "vehicles_deactivate", group: "Vehículos con encargo", label: "Dar de baja" },
+  { name: "vehicles_edit", group: "Vehículos con encargo", label: "Editar datos y corregir patente (solo registros propios)" },
+  { name: "vehicles_deactivate", group: "Vehículos con encargo", label: "Dar de baja (solo registros propios)" },
   { name: "suspicious_vehicles_read", group: "Vehículos sospechosos", label: "Consultar" },
   { name: "suspicious_vehicles_create", group: "Vehículos sospechosos", label: "Ingresar (siempre con revisión de SKANO)" },
-  { name: "suspicious_vehicles_edit", group: "Vehículos sospechosos", label: "Editar datos" },
-  { name: "suspicious_vehicles_deactivate", group: "Vehículos sospechosos", label: "Dar de baja" },
+  { name: "suspicious_vehicles_edit", group: "Vehículos sospechosos", label: "Editar datos (solo registros propios)" },
+  { name: "suspicious_vehicles_deactivate", group: "Vehículos sospechosos", label: "Dar de baja (solo registros propios)" },
 ]);
 
 export const INSTITUTION_TYPE_OPTIONS = Object.freeze([
@@ -105,6 +105,32 @@ export const INSTITUTION_TYPE_OPTIONS = Object.freeze([
 
 export function isPoliceInstitutionType(code) {
   return INSTITUTION_TYPE_OPTIONS.find(type => type.code === code)?.police === true;
+}
+
+// Consulta nacional de encargos activos: solo policía con permiso de
+// consulta. El servidor vuelve a validarlo.
+export function canConsultNational(profile) {
+  if (profile?.is_institutional !== true || profile?.permissions?.vehicles_read !== true) return false;
+  if (profile.is_portal_officer === true) return profile.police_institution === true;
+  return ![profile.institution_code, profile.institutional_type, profile.institution_type, profile.institution, profile.institutional_role]
+    .some(value => /seguridad|municipal/i.test(String(value || "")));
+}
+
+// Los funcionarios solo gestionan los registros que ellos ingresaron.
+export function isOwnRecord(item, uid) {
+  return Boolean(uid) && item?.consult_only !== true && item?.submitted_by_uid === uid;
+}
+
+export function canCorrectPlate(item, kind, profile, uid) {
+  if (isSuperadmin(profile)) return true;
+  if (profile?.is_institutional !== true || !isOwnRecord(item, uid)) return false;
+  if (profile.is_portal_officer === true) {
+    if (profile.police_institution !== true) return false;
+    if (profile.permissions?.[kind === "stolen" ? "vehicles_edit" : "suspicious_vehicles_edit"] !== true) return false;
+    return item.status === "pending_review" ||
+      (item.status === "approved" && kind === "stolen" && profile.permissions.vehicles_publish === true);
+  }
+  return item.status === "pending_review" && canConsultNational(profile) && profile.permissions?.vehicles_create === true;
 }
 
 export function defaultPortalPermissions(institutionType) {

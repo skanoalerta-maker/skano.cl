@@ -4,7 +4,7 @@
    Acciones sobre los mismos expedientes que usa la app:
    - Editar datos (autor policial, Operaciones con permiso, admin).
    - Cerrar / vehículo recuperado (autor policial).
-   - Corregir PPU y tipo (solo SUPERADMIN, auditado).
+   - Corregir PPU y tipo (SUPERADMIN o autor policial, auditado).
    - Autorizar acceso de Seguridad Ciudadana (administradores).
    El backend vuelve a validar cada permiso.
    ========================================================= */
@@ -17,7 +17,9 @@ import {
   plateCorrectionCandidates,
   normalizePlate,
   isSuperadmin,
-} from "./portal-policy.mjs?v=20261222-1";
+  isOwnRecord,
+  canCorrectPlate,
+} from "./portal-policy.mjs?v=20261225-1";
 
 // Acceso de Seguridad Ciudadana: deshabilitado hasta que las reglas de
 // Firestore y el lector PPU de producción apliquen allowed_institution_types.
@@ -68,6 +70,8 @@ const REASON_MESSAGES = Object.freeze({
     "Tu cuenta no figura como SUPERADMIN en el servidor. La corrección de patentes exige ese rol; el formulario se conserva.",
   admin_required: "Esta operación requiere una cuenta de administrador SKANO.",
   not_record_owner: "Solo puedes modificar registros que tú ingresaste.",
+  plate_correction_requires_skano:
+    "Este cambio de patente requiere revisión de SKANO. Solicítalo a Operaciones.",
   portal_permission_missing: "Tu cuenta no tiene permiso para esta operación.",
   portal_record_out_of_scope: "Este registro pertenece a otra unidad u otro funcionario.",
   portal_access_suspended: "Tu acceso al portal está suspendido. Contacta a SKANO.",
@@ -128,7 +132,8 @@ function canEdit(item, kind, profile, uid) {
   if (!["pending_review", "approved"].includes(item.status)) return false;
   if (profile?.is_admin === true) return true;
   if (profile?.is_portal_officer === true) {
-    return profile?.permissions?.[kind === "stolen" ? "vehicles_edit" : "suspicious_vehicles_edit"] === true;
+    return isOwnRecord(item, uid) &&
+      profile?.permissions?.[kind === "stolen" ? "vehicles_edit" : "suspicious_vehicles_edit"] === true;
   }
   if (profile?.is_institutional === true) {
     return item.submitted_by_uid === uid &&
@@ -142,7 +147,7 @@ function canOwnerClose(item, kind, profile, uid) {
   if (profile?.is_admin === true) return kind === "stolen" && item.status === "approved";
   if (profile?.is_portal_officer === true) {
     // Los sospechosos ya tienen su propio botón de cierre en la ficha.
-    return kind === "stolen" && item.status === "approved" &&
+    return kind === "stolen" && item.status === "approved" && isOwnRecord(item, uid) &&
       profile?.permissions?.vehicles_deactivate === true;
   }
   return item.status === "approved" &&
@@ -161,17 +166,17 @@ export function renderInstitutionalManagement({
   cleanError,
   onChanged,
 }) {
-  if (!item || !container) return;
+  if (!item || !container || item.consult_only === true) return;
 
   const currentType = item.vehicle_type || normalizeVehicleType(item.type);
   const municipalAllowed = Array.isArray(item.allowed_institution_types) &&
     item.allowed_institution_types.includes("seguridad_ciudadana");
-  const superadmin = isSuperadmin(profile);
+  const plateEditable = canCorrectPlate(item, kind, profile, uid);
   const editable = canEdit(item, kind, profile, uid);
   const ownerClose = canOwnerClose(item, kind, profile, uid);
   const history = Array.isArray(item.plate_corrections) ? item.plate_corrections : [];
 
-  if (!editable && !ownerClose && !superadmin && profile?.is_admin !== true && !history.length) return;
+  if (!editable && !ownerClose && !plateEditable && profile?.is_admin !== true && !history.length) return;
 
   const section = document.createElement("section");
   section.className = "institutional-management";
@@ -182,7 +187,7 @@ export function renderInstitutionalManagement({
     <div class="action-stack">
       ${editable ? '<button type="button" class="secondary" data-manage="edit">EDITAR DATOS</button>' : ""}
       ${ownerClose ? '<button type="button" class="danger" data-manage="close">CERRAR / VEHÍCULO RECUPERADO</button>' : ""}
-      ${superadmin ? '<button type="button" class="secondary" data-manage="plate">CORREGIR PATENTE (SUPERADMIN)</button>' : ""}
+      ${plateEditable ? `<button type="button" class="secondary" data-manage="plate">CORREGIR PATENTE${isSuperadmin(profile) ? " (SUPERADMIN)" : ""}</button>` : ""}
       ${profile?.is_admin === true && MUNICIPAL_ACCESS_ENABLED ? `<button type="button" class="secondary" data-manage="municipal">${municipalAllowed ? "RETIRAR ACCESO SEGURIDAD CIUDADANA" : "AUTORIZAR SEGURIDAD CIUDADANA"}</button>` : ""}
     </div>
     <div data-manage-panel></div>
