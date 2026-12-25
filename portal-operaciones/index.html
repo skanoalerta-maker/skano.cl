@@ -634,10 +634,11 @@
           <label>Hasta<input id="suspiciousTo" type="date"></label>
           <button id="refreshSuspicious" class="secondary" type="button">BUSCAR</button>
         </div>
+        <p id="suspiciousNationalNote" class="form-note" role="status" hidden></p>
         <div class="data-card">
           <div id="suspiciousLoading" class="inline-state">Cargando antecedentes…</div>
           <div id="suspiciousEmpty" class="inline-state" hidden>No hay antecedentes para los filtros seleccionados.</div>
-          <div class="table-wrap"><table id="suspiciousTable"><thead><tr><th>PPU</th><th>Vehículo</th><th>Origen</th><th>Fecha</th><th>Estado</th><th>Acción</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap"><table id="suspiciousTable"><thead><tr><th>PPU</th><th>Vehículo</th><th>Tipo</th><th>Origen</th><th>Fecha</th><th>Estado</th><th>Acción</th></tr></thead><tbody></tbody></table></div>
         </div>
         <button id="loadMoreSuspicious" class="secondary load-more" type="button" hidden>CARGAR MÁS</button>
       </section>
@@ -1534,7 +1535,7 @@
 
   <script
     type="module"
-    src="/portal-operaciones/portal.js?v=20261225-2"
+    src="/portal-operaciones/portal.js?v=20261225-3"
   ></script>
 
 

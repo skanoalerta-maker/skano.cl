@@ -89,7 +89,7 @@ export const PORTAL_PERMISSION_OPTIONS = Object.freeze([
   { name: "vehicles_publish", group: "Vehículos con encargo", label: "Publicar directamente, sin revisión de SKANO", policeOnly: true },
   { name: "vehicles_edit", group: "Vehículos con encargo", label: "Editar datos y corregir patente (solo registros propios)" },
   { name: "vehicles_deactivate", group: "Vehículos con encargo", label: "Dar de baja (solo registros propios)" },
-  { name: "suspicious_vehicles_read", group: "Vehículos sospechosos", label: "Consultar" },
+  { name: "suspicious_vehicles_read", group: "Vehículos sospechosos", label: "Consultar (PDI y Carabineros que ingresan vehículos: aprobados de todo el país)" },
   { name: "suspicious_vehicles_create", group: "Vehículos sospechosos", label: "Ingresar (siempre con revisión de SKANO)" },
   { name: "suspicious_vehicles_edit", group: "Vehículos sospechosos", label: "Editar datos (solo registros propios)" },
   { name: "suspicious_vehicles_deactivate", group: "Vehículos sospechosos", label: "Dar de baja (solo registros propios)" },
@@ -114,6 +114,16 @@ export function canConsultNational(profile) {
   if (profile.is_portal_officer === true) return profile.police_institution === true;
   return ![profile.institution_code, profile.institutional_type, profile.institution_type, profile.institution, profile.institutional_role]
     .some(value => /seguridad|municipal/i.test(String(value || "")));
+}
+
+// Sospechosos aprobados de todo el país: solo PDI y Carabineros autorizados a
+// ingresar vehículos. El servidor vuelve a validarlo.
+export function canConsultNationalSuspicious(profile) {
+  const permissions = profile?.permissions || {};
+  if (profile?.is_institutional !== true || permissions.suspicious_vehicles_read !== true) return false;
+  if (permissions.vehicles_create !== true && permissions.suspicious_vehicles_create !== true) return false;
+  if (profile.is_portal_officer === true) return ["carabineros", "pdi"].includes(profile.institution_type);
+  return canConsultNational(profile);
 }
 
 // Los funcionarios solo gestionan los registros que ellos ingresaron.
@@ -314,7 +324,15 @@ export function matchesVehicleType(item, typeFilter) {
   if (known) return known === typeFilter;
   const body = String(item?.type || item?.tipo || "").trim().toLowerCase().split(/[\s/,-]+/)[0];
   if (CAR_BODY.test(body)) return typeFilter === "auto";
+  // Motos registradas con un cero de relleno (ABC012 por ABC12) y sin tipo.
+  if (typeFilter === "moto" && /^[A-Z]{3}0[0-9]{2}$/.test(normalizePlate(item?.plate || item?.observed_plate))) return true;
   return typeFilter !== "otro" && isPlateValidForType(item?.plate || item?.plate_normalized || item?.observed_plate || item?.id, typeFilter);
+}
+
+// Tipo para mostrar: varios encargos solo guardan vehicle_type.
+export function vehicleTypeText(item) {
+  const written = String(item?.type || item?.tipo || "").trim();
+  return written || vehicleTypeLabel(normalizeVehicleType(item?.vehicle_type)) || String(item?.vehicle_type || "").trim();
 }
 
 // Busca por patente, marca o modelo, sin importar guiones, espacios ni tildes.

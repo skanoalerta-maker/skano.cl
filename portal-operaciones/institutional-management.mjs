@@ -19,7 +19,7 @@ import {
   isSuperadmin,
   isOwnRecord,
   canCorrectPlate,
-} from "./portal-policy.mjs?v=20261225-2";
+} from "./portal-policy.mjs?v=20261225-3";
 
 // Acceso de Seguridad Ciudadana: deshabilitado hasta que las reglas de
 // Firestore y el lector PPU de producción apliquen allowed_institution_types.

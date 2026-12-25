@@ -175,3 +175,31 @@ test("fechas: el día completo en hora local", () => {
   assert.ok(night >= fromMs && night <= toMs);
   assert.deepEqual(localDayRange("", ""), { fromMs: null, toMs: null });
 });
+
+test("sospechosos nacionales: solo PDI y Carabineros que ingresan vehículos", async () => {
+  const { canConsultNationalSuspicious: can } = await import("./portal-policy.mjs");
+  const manager = { suspicious_vehicles_read: true, vehicles_read: true, suspicious_vehicles_create: true };
+  const reader = { suspicious_vehicles_read: true, vehicles_read: true };
+  const portal = (institution_type, permissions) => ({ is_institutional: true, is_portal_officer: true, police_institution: true, institution_type, permissions });
+  assert.equal(can(portal("pdi", manager)), true);
+  assert.equal(can(portal("carabineros", manager)), true);
+  assert.equal(can(portal("pdi", reader)), false);
+  assert.equal(can(portal("pdi", { vehicles_read: true, vehicles_create: true })), false);
+  assert.equal(can(portal("otra_policial", manager)), false);
+  assert.equal(can(portal("seguridad_ciudadana", manager)), false);
+  const app = (institution, permissions) => ({ is_institutional: true, institution, permissions });
+  assert.equal(can(app("Carabineros de Chile", manager)), true);
+  assert.equal(can(app("Carabineros de Chile", reader)), false);
+  assert.equal(can(app("Seguridad Ciudadana", manager)), false);
+  assert.equal(can({ is_admin: true, role: "superadmin", permissions: manager }), false);
+});
+
+test("motos con cero de relleno y sin tipo aparecen en el filtro; el tipo se muestra desde vehicle_type", async () => {
+  const { matchesVehicleType, vehicleTypeText } = await import("./portal-policy.mjs");
+  assert.equal(matchesVehicleType({ plate: "MJW025" }, "moto"), true);
+  assert.equal(matchesVehicleType({ plate: "MJW125" }, "moto"), false);
+  assert.equal(matchesVehicleType({ plate: "MJW025", type: "Rampla" }, "moto"), false);
+  assert.equal(vehicleTypeText({ vehicle_type: "AUTOMÓVIL" }), "Automóvil / camioneta");
+  assert.equal(vehicleTypeText({ type: "SUV", vehicle_type: "auto" }), "SUV");
+  assert.equal(vehicleTypeText({}), "");
+});

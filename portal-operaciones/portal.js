@@ -47,17 +47,19 @@ import {
   VEHICLE_TYPES,
   plateValidationMessage,
   canConsultNational,
+  canConsultNationalSuspicious,
   matchesVehicleType,
   matchesVehicleSearch,
+  vehicleTypeText,
   localDayRange,
   isOwnRecord
-} from "./portal-policy.mjs?v=20261225-2";
+} from "./portal-policy.mjs?v=20261225-3";
 
 import {
   renderInstitutionalManagement
-} from "./institutional-management.mjs?v=20261225-2";
+} from "./institutional-management.mjs?v=20261225-3";
 import { renderRecordHistory, renderUnitEvidence } from "./record-history.mjs?v=20261222-1";
-import { createPortalDirectory } from "./portal-directory.mjs?v=20261225-2";
+import { createPortalDirectory } from "./portal-directory.mjs?v=20261225-3";
 import {
   SESSION_STATES,
   createSessionManager,
@@ -221,6 +223,10 @@ const state = {
   requests: [],
 
   suspicious: [],
+
+  suspiciousOwn: [],
+
+  suspiciousNational: [],
 
   suspiciousCursor: null,
   suspiciousEvidenceUrls: [],
@@ -840,6 +846,8 @@ function renderSession(snapshot) {
         $$("dialog[open]").forEach(dialog => dialog.close());
         state.vehicles = [];
         state.suspicious = [];
+        state.suspiciousOwn = [];
+        state.suspiciousNational = [];
         renderVehicles();
         renderSuspiciousVehicles();
         showView("dashboard");
@@ -1498,7 +1506,9 @@ function renderRecentMovements() {
         status,
         statusClass,
         primary: item.institution || item.display_source || "Vehículo de interés institucional",
-        secondary: item.submitted_by_name || item.submitted_by_email || "Funcionario no informado"
+        secondary: item._nationalConsult === true || item.consult_only === true
+          ? "Solo consulta"
+          : item.submitted_by_name || item.submitted_by_email || "Funcionario no informado"
       });
     });
   }
@@ -1627,7 +1637,8 @@ const scopeFilter = selector => {
 const NATIONAL_ORIGINS = Object.freeze({
   institutional: "Encargo institucional",
   civil: "Encargo civil",
-  legacy: "Encargo civil (registro antiguo)"
+  legacy: "Encargo civil (registro antiguo)",
+  suspicious: "Vehículo de interés institucional"
 });
 
 // Encargos activos de todo el país, solo para consulta. El servidor ya
@@ -1642,6 +1653,23 @@ async function listNationalActive() {
       source: item.institution || NATIONAL_ORIGINS[item.origin] || "SKANO",
       active: true,
       status: "stolen",
+      _nationalConsult: true
+    }))
+  };
+}
+
+// Sospechosos aprobados de todo el país, solo para consulta.
+async function listNationalSuspicious() {
+  const response = await callables.listNationalActive({ kind: "suspicious" });
+  // Una función anterior ignora "kind" y devolvería encargos: no se mezclan.
+  if (response.data?.kind !== "suspicious") throw new Error("Consulta nacional de sospechosos no disponible.");
+  const items = Array.isArray(response.data?.items) ? response.data.items : [];
+  return {
+    truncated: response.data?.truncated === true,
+    items: items.map(item => ({
+      ...item,
+      status: "approved",
+      submitted_at: item.reported_at,
       _nationalConsult: true
     }))
   };
@@ -1918,7 +1946,7 @@ function renderVehicles() {
     const model = vehicle.model || vehicle.modelo || "No informado";
     const year = vehicle.year || vehicle.ano || "No informado";
     const color = vehicle.color || "No informado";
-    const type = vehicle.type || vehicle.tipo || "No informado";
+    const type = vehicleTypeText(vehicle) || "No informado";
     const source =
       vehicle._institutionalStolen === true
         ? (vehicle.institution || vehicle.display_source || "INSTITUCIONAL")
@@ -2036,7 +2064,7 @@ function consultDetailHtml(item) {
     ["Modelo", vehicleDetailValue(item, ["model"])],
     ["Año", vehicleDetailValue(item, ["year"])],
     ["Color", vehicleDetailValue(item, ["color"])],
-    ["Tipo", vehicleDetailValue(item, ["type"])],
+    ["Tipo", vehicleTypeText(item) || "No informado"],
     ["Origen", origin],
     ["Fecha de ingreso", vehicleDetailValue(item, ["submitted_at", "reported_at"], { date: true })]
   ];
@@ -3633,6 +3661,45 @@ const informed = value => {
 
 const SUSPICIOUS_MAX_PAGES = 20;
 
+async function listManagedSuspicious({ filters, range, typeFilter, cursor, isCurrent }) {
+  // Una página puede venir vacía aunque haya coincidencias en la siguiente.
+  const found = [];
+  for (let page = 0; page < SUSPICIOUS_MAX_PAGES; page += 1) {
+    const response = await callables.listSuspicious({ ...filters, cursor });
+    if (!isCurrent()) break;
+    found.push(...(response.data?.items || []).filter(item => inLocalRange(item, range)));
+    cursor = response.data?.nextCursor || null;
+    if (!cursor || found.filter(item => matchesVehicleType(item, typeFilter)).length >= 25) break;
+  }
+  return { found, cursor };
+}
+
+function inLocalRange(item, range) {
+  if (range.fromMs == null && range.toMs == null) return true;
+  const at = toJsDate(item.submitted_at)?.getTime();
+  return (range.fromMs == null || at >= range.fromMs) && (range.toMs == null || at <= range.toMs);
+}
+
+// Propios y de la unidad (gestionables según permiso) más los nacionales.
+function mergeSuspicious(filters, range) {
+  const national = withoutManaged(state.suspiciousNational, state.suspiciousOwn).filter(item =>
+    ["all", "approved"].includes(filters.status) &&
+    (filters.institutionType === "all" || item.institution_type === filters.institutionType) &&
+    (!filters.plate || vehiclePlate(item) === filters.plate) &&
+    inLocalRange(item, range));
+  const time = item => toJsDate(item.submitted_at)?.getTime() || 0;
+  state.suspicious = national.length
+    ? [...state.suspiciousOwn, ...national].sort((left, right) => time(right) - time(left))
+    : state.suspiciousOwn;
+}
+
+function showSuspiciousNote(text) {
+  const note = $("#suspiciousNationalNote");
+  if (!note) return;
+  note.hidden = !text;
+  note.textContent = text;
+}
+
 async function loadSuspiciousVehicles({ reset = false } = {}) {
   if (!permission("suspicious_vehicles_read")) return;
   const loading = $("#suspiciousLoading");
@@ -3654,21 +3721,41 @@ async function loadSuspiciousVehicles({ reset = false } = {}) {
     };
     const requestId = (state.suspiciousRequestId || 0) + 1;
     state.suspiciousRequestId = requestId;
-    // Una página puede venir vacía aunque haya coincidencias en la siguiente.
-    let cursor = reset ? null : state.suspiciousCursor;
-    const found = [];
-    for (let page = 0; page < SUSPICIOUS_MAX_PAGES; page += 1) {
-      const response = await callables.listSuspicious({ ...filters, cursor });
-      if (state.suspiciousRequestId !== requestId) return;
-      found.push(...(response.data?.items || []).filter(item => {
-        const at = toJsDate(item.submitted_at)?.getTime();
-        return (range.fromMs == null || at >= range.fromMs) && (range.toMs == null || at <= range.toMs);
-      }));
-      cursor = response.data?.nextCursor || null;
-      if (!cursor || found.filter(item => matchesVehicleType(item, typeFilter)).length >= 25) break;
+    const isCurrent = () => state.suspiciousRequestId === requestId;
+    const national = canConsultNationalSuspicious(state.profile);
+
+    const [ownResult, nationalResult] = await Promise.allSettled([
+      listManagedSuspicious({ filters, range, typeFilter, cursor: reset ? null : state.suspiciousCursor, isCurrent }),
+      national && reset ? listNationalSuspicious() : Promise.resolve(null),
+    ]);
+    if (!isCurrent()) return;
+
+    if (ownResult.status === "rejected") {
+      if (!national || nationalResult.status === "rejected") throw ownResult.reason;
+      technicalError("suspicious-list", ownResult.reason);
     }
-    state.suspicious = reset ? found : [...state.suspicious, ...found];
-    state.suspiciousCursor = cursor;
+    const own = ownResult.status === "fulfilled" ? ownResult.value : { found: [], cursor: null };
+    state.suspiciousOwn = reset ? own.found : [...state.suspiciousOwn, ...own.found];
+    state.suspiciousCursor = own.cursor;
+
+    if (national && reset) {
+      if (nationalResult.status === "rejected") {
+        technicalError("suspicious-national-read", nationalResult.reason);
+        state.suspiciousNational = [];
+        showSuspiciousNote("No fue posible cargar los sospechosos nacionales: la lista está incompleta. Usa BUSCAR para reintentar.");
+      } else {
+        const { items, truncated } = nationalResult.value;
+        state.suspiciousNational = items;
+        showSuspiciousNote(`Vista nacional: ${items.length} vehículos sospechosos aprobados en SKANO. Los que no ingresaste son solo de consulta.` +
+          (ownResult.status === "rejected" ? " No fue posible cargar tus propios registros: usa BUSCAR para reintentar." : "") +
+          (truncated ? " Hay más registros de los que se pueden mostrar: la lista está incompleta." : ""));
+      }
+    } else if (!national) {
+      state.suspiciousNational = [];
+      showSuspiciousNote("");
+    }
+
+    mergeSuspicious(filters, range);
     renderSuspiciousVehicles();
     renderRecentMovements();
     if (reset) loadDashboardAggregates();
@@ -3688,22 +3775,26 @@ function renderSuspiciousVehicles() {
   const body = $("#suspiciousTable tbody");
   body.innerHTML = visibleSuspiciousByType().map(item => {
     const status = item.status || "";
+    const consult = item._nationalConsult === true || item.consult_only === true;
     const origin = item.institution || (item.source === "operations" ? "OPERACIONES SKANO" : item.institution_type);
     return `<tr>
       <td data-label="PPU"><strong class="plate">${escapeHtml(informed(item.plate || item.observed_plate))}</strong></td>
       <td data-label="Vehículo">${escapeHtml(informed([item.brand, item.model].filter(Boolean).join(" ")))}<small>${escapeHtml(informed(item.color))}</small></td>
-      <td data-label="Origen">${escapeHtml(informed(origin))}${item.unit_name ? originDetailHtml(item) : item.consult_only === true ? "" : `<small>${escapeHtml(informed(item.submitted_by_name))}</small>`}</td>
+      <td data-label="Tipo">${escapeHtml(informed(vehicleTypeText(item)))}</td>
+      <td data-label="Origen">${escapeHtml(informed(origin))}${item.unit_name ? originDetailHtml(item) : consult ? "" : `<small>${escapeHtml(informed(item.submitted_by_name))}</small>`}</td>
       <td data-label="Fecha">${escapeHtml(safeDate(item.submitted_at))}</td>
       <td data-label="Estado"><span class="pill ${status === "approved" ? "on" : status === "pending_review" ? "pending" : "off"}">${escapeHtml(suspiciousStatusLabel(status))}</span></td>
-      <td data-label="Acción"><button class="text-button suspicious-detail-button" data-id="${escapeHtml(item.id)}">VER DETALLE</button></td>
+      <td data-label="Acción"><button class="text-button suspicious-detail-button" data-id="${escapeHtml(item.id)}">${consult ? "CONSULTAR" : "VER DETALLE"}</button></td>
     </tr>`;
   }).join("");
   $("#suspiciousLoading").hidden = true;
   $("#suspiciousEmpty").hidden = visibleSuspiciousByType().length !== 0;
   $("#suspiciousEmpty").textContent = state.suspiciousCursor
     ? "Sin coincidencias en lo revisado hasta ahora. Usa CARGAR MÁS para seguir buscando."
-    : canConsultNational(state.profile)
-      ? "No hay sospechosos con estos filtros. Aquí solo aparecen los de tu unidad o los tuyos; los encargos de todo el país están en Vehículos con encargo."
+    : canConsultNationalSuspicious(state.profile)
+      ? "No hay sospechosos con estos filtros. La vista nacional solo incluye los aprobados y vigentes."
+      : canConsultNational(state.profile)
+        ? "No hay sospechosos con estos filtros. Aquí solo aparecen los de tu unidad o los tuyos; los encargos de todo el país están en Vehículos con encargo."
       : "No hay antecedentes para los filtros seleccionados.";
   $("#loadMoreSuspicious").hidden = !state.suspiciousCursor;
   $$(".suspicious-detail-button").forEach(button => button.addEventListener("click", () => openSuspiciousDetail(button.dataset.id)));
@@ -3808,6 +3899,16 @@ async function openSuspiciousDetail(id) {
   state.selectedSuspicious = null;
   for (const selector of ["#approveSuspicious", "#rejectSuspicious", "#closeSuspicious"]) {
     if ($(selector)) $(selector).hidden = true;
+  }
+  // Registro nacional ajeno: sus datos ya están en la lista y el servidor no
+  // entrega nada más.
+  const consult = state.suspicious.find(entry => entry._nationalConsult === true && entry.id === id);
+  if (consult) {
+    $("#suspiciousDetailTitle").textContent = vehiclePlate(consult) || "Detalle institucional";
+    $("#suspiciousDetailContent").innerHTML = consultDetailHtml(consult);
+    $("#suspiciousEvidence").hidden = true;
+    if (!$("#suspiciousDetailDialog").open) $("#suspiciousDetailDialog").showModal();
+    return true;
   }
   $("#suspiciousDetailTitle").textContent = "Cargando ficha…";
   $("#suspiciousDetailContent").innerHTML = '<div class="inline-state">Cargando ficha completa…</div>';
