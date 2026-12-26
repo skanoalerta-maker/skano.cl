@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Panel del asistente | SKANO</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="panel.css"><style>body{margin:0}.en{max-width:400px;margin:8vh auto;padding:0 20px}.en label{display:grid;gap:5px;font-weight:700;margin:14px 0}.en form{display:block}</style></head><body>
+<main id="entrar" class="pn"><div class="en"><h1>Panel del asistente</h1><p class="su">Usa tu cuenta administradora de SKANO.</p><form id="fe"><label>Correo<input id="correo" type="email" autocomplete="username" required></label><label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label><button class="pri">Iniciar sesión</button></form><p class="av mal" id="err" role="alert"></p></div></main>
+<div id="barra" class="su" style="padding:10px 20px;text-align:right" hidden><span id="quien"></span> <button id="salir">Cerrar sesión</button></div><main id="panel" hidden></main><div id="fb" hidden></div>
+<script src="temas.js"></script><script src="panel.js"></script><script src="panel-fb1600.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-functions.js";
+// Configuración pública de la app web, la misma que usa el Portal de Operaciones
+const app = initializeApp({
+  projectId: "skano-app-e734d",
+  appId: "1:663221835822:web:339ba87801334f55b1e7bf",
+  storageBucket: "skano-app-e734d.firebasestorage.app",
+  apiKey: "AIzaSyAB9eiXvC5EifYp0P_ZxtI8HIwdVsPXTF4",
+  authDomain: "skano-app-e734d.firebaseapp.com",
+  messagingSenderId: "663221835822",
+  measurementId: "G-3QJ70H0TQ3"
+}, "skano-asistente-admin");
+const auth = getAuth(app), G = getFunctions(app, "us-central1"), fn = httpsCallable(G, "asistenteAdmin"), fb = httpsCallable(G, "fb1600Admin"), $ = i => document.getElementById(i);
+await setPersistence(auth, browserSessionPersistence);
+$("fe").onsubmit = async e => { e.preventDefault(); $("err").textContent = ""; try { await signInWithEmailAndPassword(auth, $("correo").value.trim(), $("clave").value); } catch (x) { $("err").textContent = "No fue posible ingresar. Revisa tus datos."; } $("clave").value = ""; };
+// Cierre por inactividad: 20 minutos
+let ocio; const vivo = () => { clearTimeout(ocio); ocio = setTimeout(() => { if (auth.currentUser) { signOut(auth); $("err").textContent = "Cerramos tu sesión por inactividad."; } }, 20 * 60000); }; for (const x of ["pointerdown", "keydown"]) addEventListener(x, vivo, { passive: true }); vivo();
+if (top !== self) document.body.replaceChildren(); // no se puede incrustar en otro sitio
+$("salir").onclick = () => signOut(auth);
+onAuthStateChanged(auth, async u => { $("panel").replaceChildren(); $("fb").replaceChildren(); $("fb").hidden = $("panel").hidden = $("barra").hidden = !u; $("entrar").hidden = !!u; if (!u) return; $("quien").textContent = u.email;
+  try { await fn({ accion: "resumen", dias: 1 }); } catch (x) { $("err").textContent = x.message; await signOut(auth); return; }
+  const n = $("panel").cloneNode(false); $("panel").replaceWith(n); window.SkanoPanel(n, async d => (await fn(d)).data, { csv: true }); const m = $("fb").cloneNode(false); $("fb").replaceWith(m); window.SkanoFb1600(m, async d => (await fb(d)).data); });
+</script></body></html>
