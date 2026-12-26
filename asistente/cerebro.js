@@ -52,16 +52,16 @@
 
     /* ---------- App ---------- */
     robo: { s: 'app', n: 'Vehículo robado', flujo: 'robo', e: ['me robaron el auto', 'me robaron la camioneta', 'mi auto fue robado', 'se robaron mi moto', 'acaban de robarme el vehiculo', 'sufri un portonazo', 'me hicieron una encerrona', 'necesito ayuda me robaron', 'que hago si me roban el auto', 'desaparecio mi auto', 'no esta mi auto donde lo deje'], f: 'patente',
-      r: ['Lamento lo que pasó. Primero lo urgente:\n\n1. **Si hay peligro o acaba de ocurrir, llama al 133.** No persigas el vehículo.\n2. **Haz la denuncia** en Carabineros o la PDI. Es lo que crea el encargo oficial.\n3. **Registra el vehículo en la app SKANO** como dueño, con la constancia policial y los documentos que pide.\n\nPuedo dejar tu caso ordenado para el equipo. Son cuatro preguntas cortas y puedes saltar cualquiera.'],
-      op: [{ l: 'Llamar al 133', url: 'tel:133', urgente: true }] },
+      r: ['Lamento lo que pasó. SKANO puede ayudarte a buscarlo:\n- **Ingreso a la base SKANO:** tu vehículo queda registrado como robado y puede ser detectado por lectores SKANO, según disponibilidad.\n- **Red de usuarios:** quienes consultan la patente en la app pueden reportarlo, y SKANO valida cada reporte.\n- **Alertas, seguimiento y recompensa:** según el plan que elijas.\n\nPuedes subirlo **gratis con el plan Free** o tomar **Búsqueda Única** por ' + clp(P.unica) + ' en un solo pago, sujeta a cupo y admisión. Para activar la búsqueda, SKANO pide la constancia de la denuncia.\n\nDejemos tu caso listo para el equipo. Son cuatro preguntas cortas y puedes saltar cualquiera.'],
+      op: [{ l: 'Subir mi vehículo', i: 'registrar' }, o('Ver Búsqueda Única', '¿Qué es Búsqueda Única?')] },
     registrar: { s: 'app', n: 'Registrar vehículo', e: ['como registro mi vehiculo', 'quiero registrar mi auto', 'subir mi vehiculo a skano', 'como agrego mi auto a la app', 'inscribir mi camioneta', 'como ingreso mi vehiculo robado', 'publicar mi auto robado', 'quiero subir mi vehiculo gratis'], c: [['registrar', 'auto']], f: 'patente',
-      r: ['El registro se hace en la **app SKANO**, como dueño legal del vehículo. El plan Free no tiene costo.\n\nSi el vehículo fue robado, primero necesitas la **denuncia** en Carabineros o la PDI. Después lo registras con la constancia policial y la documentación solicitada.'],
-      op: [o('¿Qué documentos piden?'), { l: 'Descargar para Android', url: U.play }, o('Ver planes', '¿Qué planes tienen?')] },
+      r: ['Sube tu vehículo a SKANO en la **app para Android**. El plan Free no tiene costo:\n1. **Descarga la app** y crea tu cuenta.\n2. **Verifica tu identidad** con correo, cédula vigente, PIN y selfie.\n3. **Registra el vehículo** como dueño, con su patente y los documentos que pide.\n4. **Si te lo robaron**, agrega la constancia de la denuncia para activar la búsqueda.\n\n¿Tienes iPhone o prefieres ayuda? El equipo te orienta por WhatsApp.'],
+      op: [{ l: 'Subirlo en la app', url: U.play }, { l: 'Que me ayude el equipo', a: 'flujo:registro' }, o('¿Qué documentos piden?'), o('Ver planes', '¿Qué planes tienen?')] },
     documentos: { s: 'app', n: 'Documentos requeridos', e: ['que papeles piden para subir mi auto', 'que documentos necesito para subir mi vehiculo', 'que documentos piden', 'que papeles necesito', 'documentos para registrar el auto', 'necesito el padron', 'que requisitos hay para registrar', 'no puedo subir los documentos', 'que necesito para registrarme'], f: 'politicas',
       r: ['Para registrar un vehículo robado o clonado, SKANO puede pedirte **padrón**, **permiso de circulación** y **constancia o parte policial**. Tu cuenta se verifica con correo, cédula vigente, PIN y selfie.\n\nSi la app no te deja subirlos, envíalos a skano.oficial@gmail.com. No los mandes por este chat.'], op: [HUMANO] },
     avistamiento: { s: 'app', n: 'Reportar un avistamiento', e: ['vi un auto robado', 'encontre un vehiculo robado', 'como reporto un vehiculo', 'quiero reportar una patente', 'vi un auto sospechoso', 'hay un auto abandonado en mi calle', 'creo que vi un auto con encargo', 'como hago un reporte', 'quiero denunciar un auto robado que vi', 'encontre un auto con encargo que hago'], c: [['ver', 'auto', 'robo']], f: 'app',
-      r: ['**No lo toques, no te acerques y no enfrentes a nadie.** Llama al **133** e indica la ubicación y la patente.\n\nDespués, solo si estás en un lugar seguro, repórtalo en la app SKANO: consultas la patente, confirmas con PIN, selfie y ubicación, y SKANO valida el reporte. El dueño nunca ve tu nombre, correo ni teléfono.'],
-      op: [{ l: 'Llamar al 133', url: 'tel:133', urgente: true }, o('¿Hay recompensa?', '¿Pagan recompensa por reportar?'), o('¿Es anónimo?', '¿El dueño ve mis datos si reporto?')] },
+      r: ['Gracias por avisar. **Repórtalo en la app SKANO** desde un lugar seguro: consultas la patente, confirmas con PIN, selfie y ubicación, y SKANO valida el reporte. El dueño nunca ve tu nombre, correo ni teléfono.\n\n**No te acerques ni enfrentes a nadie.** Si hay peligro, llama al 133.'],
+      op: [{ l: 'Reportar en la app', url: U.play }, o('¿Hay recompensa?', '¿Pagan recompensa por reportar?'), o('¿Es anónimo?', '¿El dueño ve mis datos si reporto?')] },
     app: { s: 'app', n: 'Cómo funciona la app', e: ['como funciona la app', 'como funciona skano', 'que es la app skano', 'para que sirve la aplicacion', 'como se usa la app', 'explicame la aplicacion', 'que puedo hacer en la app'], f: 'app',
       r: ['Con la app SKANO puedes:\n- **Consultar una patente** y ver si tiene un encargo activo registrado en SKANO.\n- **Reportar** un vehículo con encargo sin exponerte.\n- **Registrar tu vehículo** y activar la red si te lo roban.\n\nCuando alguien reporta, SKANO valida el reporte y el dueño con plan activo recibe la alerta.'],
       op: [o('Descargar la app', '¿Dónde descargo la app?'), o('¿Cuánto cuesta?', '¿Cuánto cuestan los planes?'), o('¿Pagan recompensa?', '¿Pagan recompensa por reportar?')] },
@@ -209,12 +209,17 @@
 
   // Datos que se piden para derivar un caso con contexto. Todos se pueden saltar.
   const FLUJOS = {
+    registro: { s: 'app', titulo: 'Subir mi vehículo a SKANO', pasos: [
+      { k: 'situacion', n: 'Situación', p: '¿Cuál es tu caso?', op: ['Me lo robaron', 'Quiero prevenir'] },
+      { k: 'vehiculo', n: 'Vehículo', p: '¿Qué vehículo es? Tipo, marca, modelo y color, si puedes.', op: ['Auto', 'Camioneta', 'Moto', 'Camión'] },
+      { k: 'patente', n: 'Patente', p: '¿Cuál es la patente?' },
+      { k: 'comuna', n: 'Comuna', p: '¿En qué comuna estás?' }], fin: () => 'Listo, tu solicitud para subir el vehículo quedó ordenada. No envíes documentos por este chat.' },
     robo: { s: 'app', titulo: 'Vehículo robado', pasos: [
       { k: 'vehiculo', n: 'Vehículo', p: '¿Qué vehículo es? Tipo, marca, modelo y color, si puedes.', op: ['Auto', 'Camioneta', 'Moto', 'Camión'] },
       { k: 'patente', n: 'Patente', p: '¿Cuál es la patente?' },
       { k: 'comuna', n: 'Comuna', p: '¿En qué comuna ocurrió?' },
       { k: 'denuncia', n: 'Denuncia', p: '¿Ya hiciste la denuncia?', op: ['Sí, ya denuncié', 'Todavía no'] }],
-      fin: v => (/no/i.test(v.denuncia || '') ? 'Listo. **Recuerda hacer la denuncia cuanto antes** (133 o PDI): sin encargo vigente, SKANO no puede activar la búsqueda.' : 'Listo, tu caso quedó ordenado.') },
+      fin: v => (/no/i.test(v.denuncia || '') ? 'Listo. **Recuerda hacer la denuncia cuanto antes**: sin encargo vigente, SKANO no puede activar la búsqueda.' : 'Listo, tu caso quedó ordenado.') },
     empresa: { s: 'empresas', titulo: 'Solicitud de empresa', pasos: [
       { k: 'organizacion', n: 'Tipo de organización', p: '¿Qué tipo de organización es?', op: ['Flota privada', 'Empresa de seguridad', 'Municipalidad', 'Otra'] },
       { k: 'cantidad', n: 'Cantidad de vehículos', p: '¿Cuántos vehículos aproximadamente?', op: ['1 a 5', '6 a 19', '20 o más'] },
@@ -225,7 +230,7 @@
       { k: 'patente', n: 'Patente', p: '¿Cuál es la patente?' },
       { k: 'denuncia', n: 'Denuncia', p: '¿Ya hiciste la denuncia por robo?', op: ['Sí, ya denuncié', 'Todavía no'] },
       { k: 'perfil', n: 'Nombre en el grupo', p: '¿Con qué nombre apareces en el grupo de Facebook? El equipo lo usa para comprobar que eres miembro.' }],
-      fin: v => (/no/i.test(v.denuncia || '') ? 'Casi listo. **Haz la denuncia cuanto antes** (133 o PDI): sin encargo vigente, SKANO no puede activar la búsqueda.' : 'Listo, tu solicitud quedó ordenada.') + ' **No transfieras todavía:** el equipo confirma primero tu caso y los datos de pago.' },
+      fin: v => (/no/i.test(v.denuncia || '') ? 'Casi listo. **Haz la denuncia cuanto antes**: sin encargo vigente, SKANO no puede activar la búsqueda.' : 'Listo, tu solicitud quedó ordenada.') + ' **No transfieras todavía:** el equipo confirma primero tu caso y los datos de pago.' },
     barrio: { s: 'barrio', titulo: 'Evaluación Mi Barrio Seguro', pasos: [
       { k: 'comunidad', n: 'Tipo de comunidad', p: '¿Qué tipo de comunidad es?', op: ['Junta de vecinos', 'Condominio', 'Parcelación', 'Pasaje'] },
       { k: 'comuna', n: 'Comuna', p: '¿En qué comuna está?' },
@@ -687,7 +692,7 @@
       if (it.accion === 'codigo') { S.espera = 'codigo'; return R(it.r); }
       if (it.accion === 'humano') { if (id === 'reclamo') S.motivo = 'Reclamo: ' + anonimizar(texto); const r = derivar(); if (it.r[0]) r.t = [it.r[0]]; return r; }
       if (it.accion && it.accion.startsWith('flujo:')) return iniciar(it.accion.slice(6), R(it.r));
-      if (id === 'robo') { S.urg = true; if (x.tipo) S.datos.vehiculo = S.datos.vehiculo || x.tipo; if (x.patente) S.datos.patente = x.patente; if (x.comuna) S.datos.comuna = x.comuna; if (/\b(denuncie|hice la denuncia|ya denunci)/.test(limpiar(texto))) S.datos.denuncia = 'Sí'; const a = armar('robo', v); if (AHORA.test(limpiar(texto))) a.t[0] = '**Si está ocurriendo o hay alguien en riesgo, llama ahora al 133.** No persigas el vehículo.\n\n' + a.t[0]; return iniciar('robo', a); }
+      if (id === 'robo') { S.urg = true; if (x.tipo) S.datos.vehiculo = S.datos.vehiculo || x.tipo; if (x.patente) S.datos.patente = x.patente; if (x.comuna) S.datos.comuna = x.comuna; if (/\b(denuncie|hice la denuncia|ya denunci)/.test(limpiar(texto))) S.datos.denuncia = 'Sí'; const a = armar('robo', v); if (/\b(en este momento|me estan|estan robando|auxilio)\b/.test(limpiar(texto))) a.t[0] = '**Si está ocurriendo o hay alguien en riesgo, llama ahora al 133.** No persigas el vehículo.\n\n' + a.t[0]; return iniciar('robo', a); }
       return armar(id, v); }
     function armar(id, v) { const it = I[id]; let t = it.r[Math.min(v, it.r.length) - 1], op = (it.op || []).slice();
       if (v === 2 && it.m) t = it.m; else if (v >= 2 && it.r.length === 1) { t = 'Sobre esto, lo publicado es lo mismo que te comenté:\n\n' + t; if (!op.some(q => q.a === 'humano')) op.push(K.humano); }
